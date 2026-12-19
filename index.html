@@ -158,7 +158,7 @@ body.idle .px{opacity:.55}
   </div>
 </section>
 
-<div id="toast"></div><div id="busy" hidden><span id="busyt"></span><i><u id="busyb"></u></i></div><div id="note2"></div>
+<div id="toast"></div><div id="big" aria-hidden="true"></div><div id="asp" hidden><button id="asr" aria-label="Pause scrolling"></button><button id="as-" aria-label="Slower">−</button><b id="asv">1×</b><button id="as+" aria-label="Faster">+</button><button id="asx" aria-label="Stop auto-scroll">×</button></div><div id="busy" hidden><span id="busyt"></span><i><u id="busyb"></u></i></div><div id="note2"></div>
 <div id="scrim"></div>
 <section id="opts" aria-label="Options">
   <div class="grab"></div>
@@ -174,6 +174,7 @@ body.idle .px{opacity:.55}
   <div class="sec" id="pdfsec" hidden><button id="pdfinfo" class="ghost" style="padding:0;min-height:44px">Converted from PDF: check bars or see the original</button></div>
   <div class="sec"><h3>Sheet layout</h3>
     <div class="seg" id="layseg" role="group"><button data-l="compact" aria-pressed="true">Compact</button><button data-l="large" aria-pressed="false">Large</button><button data-l="line" aria-pressed="false">Single line</button></div></div>
+  <div class="sec"><div class="row"><span><b>Auto-scroll</b><br><small class="note">Scrolls the sheet slowly with no sound, so you can read hands-free. Tap the screen to pause.</small></span><button id="asgo" class="alt">Start</button></div></div>
   <div class="sec"><h3>View</h3>
     <div class="seg" id="viewseg" role="group"><button data-m="fall" aria-pressed="false">Notes</button><button data-m="both" aria-pressed="true">Both</button><button data-m="sheet" aria-pressed="false">Sheet</button></div></div>
   <div id="status"></div>
@@ -191,8 +192,25 @@ body.idle .px{opacity:.55}
   <div class="list" id="web"></div>
   <p class="note">Type a piece and tap a site: it opens that site's search in a new tab, best sources first. Download a MusicXML or MIDI file if one is offered (a PDF works too), then use Choose a file above.</p>
 </div></div>
-<script>if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let done=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||done)return;done=true;const A=window.__app;if(!A||!A.S.playing)location.reload()});addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))}</script><script src="lib/osmd.min.js"></script><script src="lib/pdf.min.js"></script><script src="omr.js"></script><script src="app.js"></script>
-</body></html>
+<script>if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let done=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||done)return;done=true;const A=window.__app;if(!A||!A.S.playing)location.reload()});addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))}</script><script src="lib/osmd.min.js"></script><script src="app.js"></script>
+<style>
+/* batch 7: snappier, slimmer, reading */
+#fallwrap,#fall,#sheet{transition:none!important}
+.top,#hud{transition:transform .18s var(--ease),opacity .15s}
+#opts{transition:transform .2s var(--ease)}#scrim{transition:opacity .18s}
+#find{transition:opacity .15s,transform .18s var(--ease)}
+body.idle .px{opacity:0!important;pointer-events:none}
+#hud{padding:4px 14px;padding-bottom:max(6px,env(safe-area-inset-bottom));gap:0}
+#now{font-size:15px;min-height:20px}
+.scrub{height:24px}
+#play{width:52px;height:52px;min-height:52px}#play svg{width:26px;height:26px}
+.bar3 .ghost{min-height:44px}
+#big{position:fixed;left:50%;top:45%;z-index:7;width:96px;height:96px;border-radius:50%;background:#000a;color:#fff;display:grid;place-items:center;opacity:0;pointer-events:none;transform:translate(-50%,-50%)}
+#big svg{width:44px;height:44px;fill:currentColor}#big.on{animation:pop .6s var(--ease)}
+#asp{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));z-index:7;display:flex;align-items:center;gap:2px;background:#000c;color:#fff;border-radius:999px;padding:3px;backdrop-filter:blur(6px)}
+#asp[hidden]{display:none}#asp button{min-height:40px;min-width:40px;padding:0 10px;font-size:20px;color:#fff}#asp b{min-width:3ch;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
+#asp svg{width:18px;height:18px;fill:currentColor;display:block}
+</style></body></html>
 <style>
 #sortbar{justify-content:space-between!important;margin:0!important;font-family:Baskerville,"Baskerville Old Face",serif;font-size:15px}
 #sortbar label{position:relative;display:inline-flex;align-items:center;min-height:36px;font-weight:600;color:var(--ink)}

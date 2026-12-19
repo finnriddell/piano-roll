@@ -115,6 +115,7 @@ function setSong(song){
  if(song.kind==='midi'){$('msg').textContent='MIDI has notes but no notation. Load a MusicXML file to see sheet music.'}else $('msg').textContent='';
  $('find').classList.remove('on');
  syncCursor(0);setIcon();updateUI();S.dirty=true;
+ setTimeout(()=>{if(osmd&&S.song===song&&!S.stepPos&&ensureStepPos())syncCursor(curPos())},700);
 }
 
 /* ---------- file import ---------- */
@@ -142,11 +143,13 @@ async function importFile(file){
  }catch(err){busy(null);$('find').classList.remove('on');alert_(('Could not open that file. '+(err&&err.message||'')).slice(0,200))}
 }
 /* ---------- PDF -> notes, on this device ---------- */
+const need=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(new Error('Could not load the PDF reader. Check your connection.'));document.head.appendChild(e)});
+let libP=null;const pdfLibs=()=>libP||(libP=need('lib/pdf.min.js').then(()=>need('omr.js')).catch(e=>{libP=null;throw e}));
 function busy(t,p){const b=$('busy');b.hidden=t==null;if(t!=null){$('busyt').textContent=t;$('busyb').style.width=Math.round((p||0)*100)+'%'}}
 async function importPdf(buf,name,fname){
  let rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:name,kind:'pdf',buf,added:Date.now(),size:buf.byteLength,fname},why='';
  busy('Reading the notes from your PDF',0);
- try{
+ try{await pdfLibs();
   pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
   const doc=await pdfjsLib.getDocument({data:buf.slice(0)}).promise;
   const r=await OMR.convertPdf(pdfjsLib,doc,(t,p)=>busy(t,p));
@@ -190,7 +193,7 @@ function showCheck(r,pdfView){
 function toast2(t){const el=$('note2');el.textContent=t;el.classList.remove('on');void el.offsetWidth;el.classList.add('on')}
 function alert_(t){$('msg').textContent=t;$('msg').style.color='#c0392b'}
 async function loadPdf(buf,name){
- stop();$('osmd').innerHTML='';const host=$('pdf');host.innerHTML='';osmd=null;
+ await pdfLibs();stop();$('osmd').innerHTML='';const host=$('pdf');host.innerHTML='';osmd=null;
  pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
  const song={title:name,composer:'',notes:[],bars:[{t:0,label:'1'}],steps:[],end:0,kind:'pdf'};
@@ -235,7 +238,7 @@ function play(){
  audio();if(ctx.state!=='running')ctx.resume();
  if(!S.song||!S.song.notes.length)return;
  if(S.pos>=S.song.end-.05)S.pos=0;
- S.playing=true;S.prev=null;S.startPos=S.pos;S.startCtx=ctx.currentTime+.05;S.next=lb(S.song.notes,S.pos-1e-6);held();
+ if(AS.on)asStop();S.tapP=false;S.playing=true;S.prev=null;S.startPos=S.pos;S.startCtx=ctx.currentTime+.05;S.next=lb(S.song.notes,S.pos-1e-6);held();
  clearInterval(tick);tick=setInterval(sched,25);setIcon();
 }
 function held(){const p=S.startPos;for(const n of S.song.notes){if(n.t>=p)break;if(n.t+n.d>p+.03&&S.hands[n.h])playNote(n.m,S.startCtx,(n.t+n.d-p)/S.rate,.55)}}
@@ -275,10 +278,10 @@ function syncCursor(p){
 function ensureStepPos(){
  const sh=$('sheet'),st=S.song&&S.song.steps;if(!osmd||!st||!st.length||!sh.clientHeight)return null;
  if(S.stepPos)return S.stepPos;
- const c=osmd.cursor,sr=sh.getBoundingClientRect(),out=[];
+ const c=osmd.cursor,sr=sh.getBoundingClientRect(),out=[];let d=null;
  c.reset();
  for(let i=0;i<st.length;i++){c.update();const el=c.cursorElement;
-  if(el){const r=el.getBoundingClientRect();out.push({x:r.left-sr.left+sh.scrollLeft,y:r.top-sr.top+sh.scrollTop})}else out.push(out[out.length-1]||{x:0,y:0});
+  if(el){const l=parseFloat(el.style.left)||0,t=parseFloat(el.style.top)||0;if(!d){const r=el.getBoundingClientRect(),o=$('osmd').getBoundingClientRect();d={x:r.left-o.left-l,y:r.top-o.top-t}}out.push({x:l+d.x,y:t+d.y})}else out.push(out[out.length-1]||{x:0,y:0});
   if(c.iterator.EndReached)break;c.iterator.moveToNext()}
  while(out.length<st.length)out.push(out[out.length-1]);
  c.reset();S.curIdx=0;c.update();S.stepPos=out;return out;
@@ -289,8 +292,8 @@ function followSheet(snap){
  const st=S.song.steps,p=curPos(),i=Math.max(0,lb(st,p+1e-6)-1),a=sp[i],b=sp[Math.min(i+1,sp.length-1)];
  const t0=st[i].t,t1=i+1<st.length?st[i+1].t:t0+1,f=Math.max(0,Math.min(1,(p-t0)/((t1-t0)||1)));
  const move=(cur,tg)=>snap||Math.abs(tg-cur)<.5?tg:cur+(tg-cur)*.18;
- if(sh.classList.contains('line')){const tx=a.x+(b.x-a.x)*f-sh.clientWidth*.3;sh.scrollLeft=move(sh.scrollLeft,Math.max(0,tx))}
- else{const ty=a.y-sh.clientHeight*.22;sh.scrollTop=move(sh.scrollTop,Math.max(0,ty))}
+ const ob=$('osmd');if(sh.classList.contains('line')){const tx=a.x+(b.x-a.x)*f+ob.offsetLeft-sh.clientWidth*.3;sh.scrollLeft=move(sh.scrollLeft,Math.max(0,tx))}
+ else{const ty=a.y+ob.offsetTop-sh.clientHeight*.22;sh.scrollTop=move(sh.scrollTop,Math.max(0,ty))}
 }
 
 /* ---------- falling view ---------- */
@@ -331,7 +334,9 @@ function draw(){
   if(S.names&&w>=11){g.fillStyle=pressed[m]!==undefined?'#fff':'#555';g.font='600 '+Math.min(12,w-2)+'px "Schibsted Grotesk",system-ui,sans-serif';g.textAlign='center';g.textBaseline='bottom';g.fillText(PC[m%12],x+w/2,H-4);g.textAlign='left'}else if(m%12===0&&w>12){g.fillStyle='#777';g.textBaseline='bottom';g.fillText('C'+(m/12-1),x+3,H-3)}}
  for(let m=lo;m<=hi;m++){if(!isBlack(m))continue;const [x,w]=keyX(m);g.fillStyle=pressed[m]!==undefined?COLD[pressed[m]]:'#16171b';g.fillRect(x,fa+2,w,(kh-2)*.62)}
 }
-function frame(){
+let lastF=0;
+function frame(now){const dt=Math.min(.1,Math.max(0,(now-lastF)/1000));lastF=now;
+ if(AS.on&&AS.run)asStep(dt);
  if(S.song&&S.playing){S.pos=curPos();S.dirty=true;syncCursor(S.pos);followSheet(false);updateUI(true)}
  if(S.dirty){S.dirty=false;draw()}
  requestAnimationFrame(frame);
@@ -340,26 +345,27 @@ function frame(){
 /* ---------- ui ---------- */
 function setIcon(){if(!S.playing&&typeof B!=='undefined')B.classList.remove('idle');$('ic').innerHTML=S.playing?'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>';$('play').setAttribute('aria-label',S.playing?'Pause':'Play')}
 let lastBar=-1,scrubbing=false;
+const setT=(id,v,h)=>{const e=$(id);if(e._v!==v){e._v=v;if(h)e.innerHTML=v;else e.textContent=v}};
 function updateUI(light){
  const s=S.song;if(!s)return;
  const p=S.pos,e=Math.max(s.end,.001);
- if(!scrubbing)$('scrub').value=Math.round(p/e*1000);
- $('t0').textContent=fmt(p/S.rate);$('t1').textContent=fmt(s.end/S.rate);
- const b=barAt(p);$('barlab').textContent=s.bars.length&&s.notes.length?'Bar '+s.bars[b].label:'';
+ if(!scrubbing){const sc=$('scrub'),v=Math.round(p/e*1000);if(sc._v!==v){sc._v=v;sc.value=v}}
+ setT('t0',fmt(p/S.rate));setT('t1',fmt(s.end/S.rate));
+ const b=barAt(p);setT('barlab',s.bars.length&&s.notes.length?'Bar '+s.bars[b].label:'');
  {const ns=S.song.notes,i0=lb(ns,p-S.song.maxD-.01),cur=[[],[]];for(let i=i0;i<ns.length&&ns[i].t<=p+.001;i++){const n=ns[i];if(n.t+n.d>p&&S.hands[n.h])cur[n.h].push(n)}
   const f=a=>a.sort((x,y)=>x.m-y.m).map(n=>nameOf(n)+(Math.floor(n.m/12)-1)).join(' ');
-  const L=f(cur[1]),R=f(cur[0]);$('now').innerHTML=(R||L)?(R?'<i>R</i>'+R:'')+(R&&L?'&nbsp;&nbsp;&nbsp;':'')+(L?'<i>L</i>'+L:''):''}
+  const L=f(cur[1]),R=f(cur[0]);setT('now',(R||L)?(R?'<i>R</i>'+R:'')+(R&&L?'&nbsp;&nbsp;&nbsp;':'')+(L?'<i>L</i>'+L:''):'',1)}
  if(light)return;
  if(S.loop.on){$('av').textContent=s.bars[S.loop.a].label;$('bv').textContent=s.bars[S.loop.b].label;const [a,z]=loopT();const bd=$('band');bd.style.display='block';bd.style.left=(a/e*100)+'%';bd.style.width=((z-a)/e*100)+'%'}else $('band').style.display='none';
 }
 function loopSet(a,b){const n=S.song.bars.length-1;a=Math.max(0,Math.min(n,a));b=Math.max(a,Math.min(n,b));S.loop.a=a;S.loop.b=b;updateUI();S.dirty=true}
 let skipClick=false;
-$('play').addEventListener('pointerdown',()=>{skipClick=false;if(S.playing&&S.song){skipClick=true;stop();updateUI();S.dirty=true;setTimeout(()=>bump(true),0)}});
-$('play').onclick=()=>{if(skipClick){skipClick=false;return}if(!S.song)return;S.playing?stop():play();updateUI();S.dirty=true};
+$('play').addEventListener('pointerdown',()=>{skipClick=false;S.tapP=false;if(S.playing&&S.song){skipClick=true;stop();updateUI();S.dirty=true;setTimeout(()=>bump(true),0)}});
+$('play').onclick=()=>{S.tapP=false;if(skipClick){skipClick=false;return}if(!S.song)return;S.playing?stop():play();updateUI();S.dirty=true};
 $('next').onclick=()=>{if(!S.song)return;const b=barAt(curPos()),bs=S.song.bars;if(b+1<bs.length)seek(bs[b+1].t)};
 $('prev').onclick=()=>{if(!S.song)return;const b=barAt(S.pos),cur=S.song.bars[b].t;seek(S.pos-cur>.4?cur:S.song.bars[Math.max(0,b-1)].t)};
 ['pointerdown','touchstart'].forEach(ev=>$('scrub').addEventListener(ev,()=>{scrubbing=true},{passive:true}));['pointerup','pointercancel','touchend','touchcancel'].forEach(ev=>addEventListener(ev,()=>{if(scrubbing){scrubbing=false;if(S.playing)seek(curPos())}},{passive:true}));
-$('scrub').oninput=e=>{if(S.song)seek(e.target.value/1000*S.song.end)};
+$('scrub').oninput=e=>{e.target._v=null;if(S.song)seek(e.target.value/1000*S.song.end)};
 $('rate').oninput=e=>{const r=e.target.value/100;if(S.playing){const t=ctx.currentTime;S.startPos=curPos();S.startCtx=t;S.prev=null;voices=voices.filter(v=>{if(v.w>t+.005){try{v.g.gain.value=0;v.src.stop()}catch(_){}return false}return true});S.next=lb(S.song.notes,S.startPos+1e-6)}S.rate=r;$('ratelab').textContent=e.target.value+'%';updateUI()};
 document.querySelectorAll('#layseg button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.l===sheetLayout());b.onclick=()=>{localStorage.setItem('pr-layout',b.dataset.l);document.querySelectorAll('#layseg button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(osmd){const p=curPos();renderSheet();syncCursor(p)}}});
 $('pdfinfo').onclick=()=>{B.classList.remove('opts');if(S.curRec){S.checkRec=S.curRec;showCheck(S.curRec,false);$('sheet').scrollTo({top:0})}};
@@ -368,7 +374,7 @@ $('lp').onclick=()=>{if(!S.song)return;const on=!S.loop.on;S.loop.on=on;$('lp').
 $('a-').onclick=()=>loopSet(S.loop.a-1,S.loop.b);$('a+').onclick=()=>loopSet(S.loop.a+1,S.loop.b);
 $('b-').onclick=()=>loopSet(S.loop.a,S.loop.b-1);$('b+').onclick=()=>loopSet(S.loop.a,S.loop.b+1);
 $('here').onclick=()=>{const b=barAt(S.pos);loopSet(b,b+3)};
-function setMode(m){document.querySelectorAll('.px').forEach(b=>{b.textContent=m==='both'?'×':'+';b.setAttribute('aria-label',m==='both'?'Hide '+b.dataset.p:'Show both')});$('main').dataset.mode=m;document.body.classList.toggle('focused',m!=='both');document.querySelectorAll('#viewseg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===m));setTimeout(()=>{fit();if(osmd){const c=osmd.cursor;c.reset();S.curIdx=0;c.show();syncCursor(curPos())}},380);if(m!=='both'&&S.playing)bump(true)}
+function setMode(m){document.querySelectorAll('.px').forEach(b=>{b.textContent=m==='both'?'×':'+';b.setAttribute('aria-label',m==='both'?'Hide '+b.dataset.p:'Show both')});$('main').dataset.mode=m;document.body.classList.toggle('focused',m!=='both');document.querySelectorAll('#viewseg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===m));setTimeout(()=>{fit();if(osmd){const c=osmd.cursor;c.reset();S.curIdx=0;c.show();syncCursor(curPos())}},40);if(m!=='both'&&S.playing)bump(true)}
 document.querySelectorAll('#viewseg button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 document.querySelectorAll('.px').forEach(b=>b.onclick=e=>{e.stopPropagation();const m=$('main').dataset.mode;setMode(m==='both'?(b.dataset.p==='notes'?'sheet':'fall'):'both')});
 $('fk').onclick=()=>setMode('fall');$('fs').onclick=()=>setMode('sheet');$('fx').onclick=()=>setMode('both');
@@ -378,7 +384,7 @@ const B=document.body;let idleT=null;
 function bump(hideSoon){B.classList.remove('idle');clearTimeout(idleT);if(S.playing&&!B.classList.contains('opts')&&!$('find').classList.contains('on'))idleT=setTimeout(()=>B.classList.add('idle'),hideSoon?1500:3500)}
 $('more').onclick=()=>{B.classList.add('opts');showPracticeMenu();bump()};
 (function(){let y0=null,x0=0,on=false;const h=$('hud');
- h.addEventListener('touchstart',e=>{if(e.target.closest('input')||B.classList.contains('opts')){y0=null;return}const t=e.touches[0];y0=t.clientY;x0=t.clientX},{passive:true});
+ h.addEventListener('touchstart',e=>{if(e.target.closest('input')||B.classList.contains('opts')){y0=null;return}const t=e.touches[0];if(t.clientY>innerHeight-40){y0=null;return}y0=t.clientY;x0=t.clientX},{passive:true});
  h.addEventListener('touchend',e=>{if(y0==null)return;const t=e.changedTouches[0],dy=t.clientY-y0,dx=t.clientX-x0;y0=null;if(dy<-36&&Math.abs(dx)<Math.abs(dy)){B.classList.add('opts');showPracticeMenu();bump()}},{passive:true});
  const o=$('opts');let oy=null;
  o.addEventListener('touchstart',e=>{if(e.target.closest('input')||o.scrollTop>0&&!e.target.closest('.grab')){oy=null;return}oy=e.touches[0].clientY},{passive:true});
@@ -387,17 +393,36 @@ $('more').onclick=()=>{B.classList.add('opts');showPracticeMenu();bump()};
 $('scrim').onclick=()=>{B.classList.remove('opts');bump()};
 let tapT=null,lastTap=0,lastX=0;
 function toast(t,x){const el=$('toast');el.textContent=t;el.style.left=x+'px';el.classList.remove('on');void el.offsetWidth;el.classList.add('on')}
+const ICP='<path d="M8 5v14l11-7z"/>',ICZ='<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';
+function big(play){const el=$('big');el.innerHTML='<svg viewBox="0 0 24 24">'+(play?ICP:ICZ)+'</svg>';el.classList.remove('on');void el.offsetWidth;el.classList.add('on')}
 $('main').addEventListener('click',e=>{
+ if(e.target.closest('button,a,input,#chk'))return;
  const now=performance.now(),dbl=now-lastTap<320&&Math.abs(e.clientX-lastX)<80;lastTap=now;lastX=e.clientX;
- if(dbl&&S.song){clearTimeout(tapT);lastTap=0;const w=innerWidth,back=e.clientX<w/2;seek(curPos()+(back?-10:10)*S.rate);toast(back?'−10 s':'+10 s',back?w*.25:w*.75);bump();return}
- clearTimeout(tapT);tapT=setTimeout(()=>{if(B.classList.contains('idle'))bump();else if(S.playing)B.classList.add('idle')},300);
+ if(AS.on){if(!dbl){AS.run=!AS.run;AS.y=null;big(AS.run);asUI()}return}
+ if(dbl&&S.song&&S.song.notes.length){clearTimeout(tapT);lastTap=0;const w=innerWidth,back=e.clientX<w/2,resume=S.tapP;seek(curPos()+(back?-10:10)*S.rate);if(resume&&!S.playing){play();updateUI()}toast(back?'−10 s':'+10 s',back?w*.25:w*.75);bump(true);return}
+ clearTimeout(tapT);
+ if(S.playing){stop();updateUI();S.dirty=true;S.tapP=true;big(false);return}
+ tapT=setTimeout(()=>{if(S.tapP&&S.song){play();updateUI();big(true);bump(true);return}if(B.classList.contains('idle'))bump();else B.classList.add('idle')},300);
 });
 ['pointerdown','keydown'].forEach(ev=>addEventListener(ev,()=>{if(!B.classList.contains('idle'))bump()}));
 $('play').addEventListener('click',()=>setTimeout(()=>bump(true),0));
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;if(e.code==='Space'){e.preventDefault();$('play').click()}if(e.code==='ArrowLeft'){S.song&&seek(S.song.bars[Math.max(0,barAt(S.pos)-1)].t)}if(e.code==='ArrowRight'){S.song&&seek(S.song.bars[Math.min(S.song.bars.length-1,barAt(S.pos)+1)].t)}});
 let rz;new ResizeObserver(()=>{fit()}).observe($('fall'));
 const setHud=()=>document.documentElement.style.setProperty('--hud',($('hud').offsetHeight||200)+'px');setHud();new ResizeObserver(setHud).observe($('hud'));
-let sw0=$('sheet').clientWidth;new ResizeObserver(()=>{clearTimeout(rz);rz=setTimeout(()=>{const w=$('sheet').clientWidth;if(!osmd||!S.song||w<60)return;if(Math.abs(w-sw0)>8){sw0=w;renderSheet();syncCursor(curPos())}else{S.stepPos=null;syncCursor(curPos())}},250)}).observe($('sheet'));
+let sw0=$('sheet').clientWidth;new ResizeObserver(()=>{clearTimeout(rz);rz=setTimeout(()=>{const w=$('sheet').clientWidth;if(!osmd||!S.song||w<60)return;if(Math.abs(w-sw0)>8){sw0=w;renderSheet();syncCursor(curPos())}else if(!S.playing)followSheet(true)},250)}).observe($('sheet'));
+
+/* ---------- auto-scroll (read without playing) ---------- */
+const AS={on:false,run:false,v:+localStorage.getItem('pr-as')||24,y:null,last:0};
+function asUI(){$('asp').hidden=!AS.on;$('asr').innerHTML='<svg viewBox="0 0 24 24">'+(AS.run?ICZ:ICP)+'</svg>';$('asr').setAttribute('aria-label',AS.run?'Pause scrolling':'Scroll');$('asv').textContent=(AS.v/24).toFixed(1).replace(/\.0$/,'')+'×'}
+function asStart(){if(S.playing)stop();if($('main').dataset.mode==='fall')setMode('sheet');AS.on=true;AS.run=true;AS.y=null;B.classList.remove('opts');asUI();B.classList.add('idle')}
+function asStop(){AS.on=false;AS.run=false;asUI();B.classList.remove('idle')}
+function asStep(dt){const sh=$('sheet'),line=sh.classList.contains('line'),cur=line?sh.scrollLeft:sh.scrollTop;
+ if(AS.y==null||Math.abs(cur-AS.last)>3)AS.y=cur;AS.y+=AS.v*dt;
+ if(line)sh.scrollLeft=AS.y;else sh.scrollTop=AS.y;AS.last=line?sh.scrollLeft:sh.scrollTop;
+ if(AS.last>=(line?sh.scrollWidth-sh.clientWidth:sh.scrollHeight-sh.clientHeight)-1){AS.run=false;asUI()}}
+$('asgo').onclick=asStart;$('asx').onclick=asStop;$('asr').onclick=()=>{AS.run=!AS.run;AS.y=null;asUI()};
+const asV=f=>{AS.v=Math.max(6,Math.min(200,AS.v*f));try{localStorage.setItem('pr-as',AS.v)}catch(e){}asUI()};
+$('as-').onclick=()=>asV(1/1.25);$('as+').onclick=()=>asV(1.25);
 
 /* ---------- find panel ---------- */
 const kindName={xml:'Notes and sheet',midi:'Notes only',pdf:'PDF',score:'Converted from PDF'};
@@ -586,7 +611,7 @@ function startPractice(w){
 }
 
 /* ---------- start ---------- */
-fit();requestAnimationFrame(frame);audio();
+fit();requestAnimationFrame(frame);
 const saveWhere=()=>{try{if(S.src&&S.song)sessionStorage.setItem('pr-last',JSON.stringify({src:S.src,pos:S.playing?curPos():S.pos}))}catch(e){}};
 addEventListener('pagehide',saveWhere);document.addEventListener('visibilitychange',()=>{if(document.hidden){saveWhere();if(S.playing){stop();updateUI();S.dirty=true;B.classList.remove('idle')}}});
 (async()=>{
@@ -601,18 +626,19 @@ addEventListener('pagehide',saveWhere);document.addEventListener('visibilitychan
  }catch(e){}
  await pickCatalog(CATALOG[0]).catch(e=>alert_('Could not load the first piece.'));
  $('find').classList.add('on');$('notice').innerHTML='';renderFind();
-})();
+})().finally(()=>{setTimeout(audio,300);setTimeout(()=>{for(const f of ['lib/pdf.min.js','omr.js','lib/pdf.worker.min.js'])fetch(f).catch(()=>{})},8000)});
 window.__app={S,importFile,loadFromText,setSong,dbg:()=>({fits,W,H,dpr,cw:cv.width,ch:cv.height,t:ctx&&ctx.currentTime,st:ctx&&ctx.state})};
 
 /* ---------- split divider ---------- */
 (function(){const m=$('main'),fw=$('fallwrap'),sp=$('split');
  const apply=p=>{fw.style.flexBasis=p+'%'};
  const row=()=>LAND();
- const go=()=>{const saved=+localStorage.getItem('pr-split');if(m.dataset.mode==='both'&&saved)apply(saved);else fw.style.flexBasis=''};
- new MutationObserver(go).observe(m,{attributes:true,attributeFilter:['data-mode']});go();
+ const key=()=>'pr-split-'+(row()?'l':'p');
+ const go=()=>{const saved=+localStorage.getItem(key());if(m.dataset.mode==='both'&&saved)apply(saved);else fw.style.flexBasis=''};
+ new MutationObserver(go).observe(m,{attributes:true,attributeFilter:['data-mode']});go();matchMedia('(min-width:1000px),(orientation:landscape) and (max-height:600px)').addEventListener('change',go);
  let on=false;
  const pt=e=>(e.touches&&e.touches[0])||(e.changedTouches&&e.changedTouches[0])||e;
- const mv=e=>{if(!on)return;if(e.cancelable)e.preventDefault();const t=pt(e),r=m.getBoundingClientRect();const p=row()?(t.clientX-r.left)/r.width*100:(t.clientY-r.top)/r.height*100;const c=Math.max(15,Math.min(80,p));apply(c);try{localStorage.setItem('pr-split',c.toFixed(1))}catch(_){}S.dirty=false;fit();draw()};
+ const mv=e=>{if(!on)return;if(e.cancelable)e.preventDefault();const t=pt(e),r=m.getBoundingClientRect();const p=row()?(t.clientX-r.left)/r.width*100:(t.clientY-r.top)/r.height*100;const c=Math.max(15,Math.min(80,p));apply(c);try{localStorage.setItem(key(),c.toFixed(1))}catch(_){}S.dirty=false;fit();draw()};
  const end=()=>{if(!on)return;on=false;m.classList.remove('drag');for(const [n,f] of [['touchmove',mv],['touchend',end],['touchcancel',end],['pointermove',mv],['pointerup',end],['pointercancel',end]])removeEventListener(n,f);fit();draw();if(osmd)setTimeout(()=>syncCursor(curPos()),50)};
  const st=e=>{if(on)return;on=true;if(e.cancelable)e.preventDefault();e.stopPropagation();m.classList.add('drag');
   if(e.type==='touchstart'){addEventListener('touchmove',mv,{passive:false});addEventListener('touchend',end);addEventListener('touchcancel',end)}
