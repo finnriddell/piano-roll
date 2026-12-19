@@ -130,7 +130,7 @@ async function importFile(file){
   const buf=await file.arrayBuffer(),name=file.name.replace(/\.[^.]+$/,'');
   if(String.fromCharCode(...new Uint8Array(buf.slice(0,4)))==='%PDF'){$('find').classList.remove('on');return await importPdf(buf,name,file.name)}
   const kind=await openBuffer(buf,name);
-  try{await Store.put({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:name,kind,buf,added:Date.now(),size:buf.byteLength,fname:file.name});toast2('Saved to your library')}catch(e){toast2('Opened, but this browser would not save it')}
+  try{await Store.put({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:name,composer:(S.song&&S.song.composer)||'',kind,buf,added:Date.now(),size:buf.byteLength,fname:file.name});toast2('Saved to your library')}catch(e){toast2('Opened, but this browser would not save it')}
  }catch(err){busy(null);$('find').classList.remove('on');alert_(('Could not open that file. '+(err&&err.message||'')).slice(0,200))}
 }
 /* ---------- PDF -> notes, on this device ---------- */
@@ -359,7 +359,7 @@ async function renderFind(){
  const q=$('q').value.trim().toLowerCase(),eq=encodeURIComponent($('q').value.trim());
  let saved=[];try{saved=await Store.list()}catch(e){}
  saved=saved.filter(r=>!q||r.title.toLowerCase().includes(q));
- $('mine').innerHTML=saved.map(r=>`<div class="item"><button class="open" data-id="${esc(r.id)}"><b>${esc(r.title)}</b><small>${kindName[r.kind]||''} · ${Math.max(1,Math.round(r.size/1024))} KB</small></button><span class="acts"><button data-dl="${esc(r.id)}">Download</button><button data-rm="${esc(r.id)}">Delete</button></span></div>`).join('')||'<p class="note" style="padding:12px 0">Nothing saved yet. Files you add below are kept here on this phone.</p>';
+ $('mine').innerHTML=saved.map(r=>`<div class="item"><button class="open" data-id="${esc(r.id)}"><b>${esc(r.title)}</b><small>${(r.composer||(r.meta&&r.meta.c))?esc(r.composer||r.meta.c)+' · ':''}${kindName[r.kind]||''} · ${Math.max(1,Math.round(r.size/1024))} KB</small></button><span class="acts"><button data-dl="${esc(r.id)}">Export</button><button data-rm="${esc(r.id)}">Delete</button></span></div>`).join('')||'<p class="note" style="padding:12px 0">Nothing saved yet. Files you add below are kept here on this phone.</p>';
  $('cat').innerHTML=CATALOG.filter(c=>!q||(c.t+' '+c.c).toLowerCase().includes(q)).map(c=>`<button class="item" data-id="${c.id}"><span><b>${esc(c.t)}</b><small>${esc(c.c)}</small></span><span class="tag">${esc(c.lv)}</span></button>`).join('')||'<p class="note">Nothing built in matches. Try the sources below.</p>';
  $('web').innerHTML=SRC.map(s=>`<a class="item" target="_blank" rel="noopener" href="${esc(s[2](eq))}"><span><b>${esc(s[0])}</b><small>${esc(s[1])}</small></span><span class="tag">Open</span></a>`).join('');
  $('cat').querySelectorAll('button').forEach(b=>b.onclick=()=>pickCatalog(CATALOG.find(c=>c.id===b.dataset.id)).catch(e=>alert_('Could not load that piece.')));
