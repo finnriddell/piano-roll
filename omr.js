@@ -108,7 +108,7 @@ function search(entries, L) {
       if (nA > L || nB > L) continue;
       const gap = (has[0] ? (on - tA) * (tA > 0 ? 3 : .1) : 0) + (has[1] ? (on - tB) * (tB > 0 ? 3 : .1) : 0);
       let viol = 0;
-      if (ci > 0 && last >= 0 && on > last) { const r = (col[0].x - cols[ci-1][0].x) / (on - last); if (r < 4.5 || r > 11) viol = 6; }
+      if (ci > 0 && last >= 0 && on > last) { const r = (col[0].x - cols[ci-1][0].x) / (on - last); if (r < 4.5 || r > 12.5) viol = 6; }
       const sub = rec(ci + 1, nA, nB, on);
       if (sub === null) continue;
       const pen = sub[3] + devc + (viol ? 1 : 0) + (((has[0] && tA > 0 && on > tA) || (has[1] && tB > 0 && on > tB)) ? 1 : 0);
@@ -216,8 +216,17 @@ function decode(pages, opts) {
               if (nr) { const each = (L - known) / nr; if (each <= 0 || ![1,2,3,4,6,8,12,16,24].includes(each)) ok = false; rd = each; }
               const seq = []; let t = 0;
               for (const c of cols) { const dur = c[0].dur != null ? Math.max(...c.map(e => e.dur)) : rd; seq.push([t, dur, c]); t += dur; }
-              if (Math.abs(t - L) > 0.01) ok = false;
+              if (Math.abs(t - L) > 0.01) { if (t < L - 0.01 && !nr) seq.short = true; else ok = false; }
               res[k] = seq;
+            }
+            // a voice that enters late (no rest drawn): place it by the x of a column in a full voice
+            for (const k in res) {
+              const sq = res[k]; if (!sq.short) continue;
+              const last = sq[sq.length-1], tot = last[0] + last[1], gap = L - tot;
+              const x0 = sq[0][2][0].x; let st = null;
+              for (const k2 in res) { if (k2 === k || res[k2].short) continue; for (const c of res[k2]) if (Math.abs(c[2][0].x - x0) < 4 && Math.abs(c[0] - gap) < 0.01) st = c[0]; }
+              if (st == null) { ok = false; continue; }
+              for (const e of sq) e[0] += st; sq.short = false;
             }
             return [res, ok];
           };
