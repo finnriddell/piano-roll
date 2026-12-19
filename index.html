@@ -101,7 +101,7 @@ body.opts #opts{transform:none}body.opts #scrim{opacity:1;pointer-events:auto}
 .item{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);text-align:left;border-radius:0;min-height:60px;width:100%;font-weight:400}
 .item b{display:block;font-weight:600}.item small,.note{color:var(--mut);font-size:14px}
 a.item{color:inherit;text-decoration:none}
-.tag{font-size:13px;color:var(--mut);white-space:nowrap}
+.gh{margin:18px 0 0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:700}#sortbar{margin:12px 0 4px}.tag{font-size:13px;color:var(--mut);white-space:nowrap}
 .note{margin:0}.warn{border-left:3px solid var(--acc);padding:4px 0 4px 12px;font-size:15px}
 .solid{background:var(--ink);color:var(--bg)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -149,8 +149,8 @@ a.item{color:inherit;text-decoration:none}
 <div id="find"><div class="in">
   <div class="row"><input id="q" type="search" placeholder="Search your library" autocomplete="off" style="flex:1"><button id="close" class="solid">Done</button></div>
   <div id="notice"></div>
-  <h2>Saved on this phone</h2><div class="list" id="mine"></div><p class="note" id="lib-warn" hidden>This viewer would not let the page keep files, so nothing here will be remembered.</p>
-  <h2>Starter pieces</h2><div class="list" id="cat"></div>
+  <div class="seg" id="sortbar" role="group" aria-label="Sort library"><button data-s="composer">Composer</button><button data-s="added">Newest</button><button data-s="level">Level</button><button data-s="title">A–Z</button></div>
+  <div class="list" id="mine"></div><p class="note" id="lib-warn" hidden>This viewer would not let the page keep files, so nothing here will be remembered.</p>
   <h2>Add your own file</h2>
   <div><button id="pick" class="solid">Choose a file</button> <p class="note" style="margin-top:10px">MusicXML, MXL, MIDI or PDF. It is saved here on this phone and opens right away. MusicXML gives notes and sheet music, MIDI gives notes only, and a PDF shows as sheet music.</p><input type="file" id="file" hidden></div>
   <h2>Find free sheet music online</h2>

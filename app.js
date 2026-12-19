@@ -358,12 +358,26 @@ const kindName={xml:'Notes and sheet',midi:'Notes only',pdf:'PDF',score:'Convert
 async function renderFind(){
  const q=$('q').value.trim().toLowerCase(),eq=encodeURIComponent($('q').value.trim());
  let saved=[];try{saved=await Store.list()}catch(e){}
- saved=saved.filter(r=>!q||r.title.toLowerCase().includes(q));
- $('mine').innerHTML=saved.map(r=>`<div class="item"><button class="open" data-id="${esc(r.id)}"><b>${esc(r.title)}</b><small>${(r.composer||(r.meta&&r.meta.c))?esc(r.composer||r.meta.c)+' · ':''}${kindName[r.kind]||''} · ${Math.max(1,Math.round(r.size/1024))} KB</small></button><span class="acts"><button data-dl="${esc(r.id)}">Export</button><button data-rm="${esc(r.id)}">Delete</button></span></div>`).join('')||'<p class="note" style="padding:12px 0">Nothing saved yet. Files you add below are kept here on this phone.</p>';
- $('cat').innerHTML=CATALOG.filter(c=>!q||(c.t+' '+c.c).toLowerCase().includes(q)).map(c=>`<button class="item" data-id="${c.id}"><span><b>${esc(c.t)}</b><small>${esc(c.c)}</small></span><span class="tag">${esc(c.lv)}</span></button>`).join('')||'<p class="note">Nothing built in matches. Try the sources below.</p>';
+
+ const sn=c=>{c=String(c||'').split(',')[0].replace(/\(.*?\)/g,'').trim();return c?c.split(/\s+/).pop():'Unknown'};
+ const LV=['Beginner','Intermediate','Advanced'];
+ let items=saved.map(r=>({id:r.id,mine:1,t:r.title,c:r.composer||(r.meta&&r.meta.c)||'',lv:'Not rated',added:r.added||0,sub:(kindName[r.kind]||'')+' · '+Math.max(1,Math.round(r.size/1024))+' KB'}))
+  .concat(CATALOG.map(c=>({id:c.id,mine:0,t:c.t,c:c.c,lv:c.lv,added:0,sub:'Starter piece'})));
+ items=items.filter(i=>!q||(i.t+' '+i.c).toLowerCase().includes(q));
+ const by=localStorage.getItem('pr-sort')||'composer';
+ document.querySelectorAll('#sortbar button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===by));
+ const cmp=(x,y)=>x.localeCompare(y,undefined,{sensitivity:'base'});
+ let groups=[];
+ const put=(h,i)=>{let g=groups.find(g=>g.h===h);if(!g)groups.push(g={h,l:[]});g.l.push(i)};
+ if(by==='composer'){items.forEach(i=>put(sn(i.c),i));groups.sort((x,y)=>cmp(x.h,y.h));groups.forEach(g=>g.l.sort((x,y)=>cmp(x.t,y.t)))}
+ else if(by==='level'){items.forEach(i=>put(i.lv,i));groups.sort((x,y)=>(LV.indexOf(x.h)+1||9)-(LV.indexOf(y.h)+1||9));groups.forEach(g=>g.l.sort((x,y)=>cmp(x.t,y.t)))}
+ else if(by==='added'){groups=[{h:'',l:items.slice().sort((x,y)=>y.added-x.added||cmp(x.t,y.t))}]}
+ else groups=[{h:'',l:items.slice().sort((x,y)=>cmp(x.t,y.t))}];
+ const row=i=>`<div class="item"><button class="open" data-${i.mine?'id':'cat'}="${esc(i.id)}"><b>${esc(i.t)}</b><small>${i.c&&by!=='composer'?esc(i.c)+' · ':''}${by==='level'?'':i.lv!=='Not rated'?esc(i.lv)+' · ':''}${esc(i.sub)}</small></button>${i.mine?`<span class="acts"><button data-dl="${esc(i.id)}">Export</button><button data-rm="${esc(i.id)}">Delete</button></span>`:''}</div>`;
+ $('mine').innerHTML=groups.map(g=>(g.h?`<h3 class="gh">${esc(g.h)}</h3>`:'')+g.l.map(row).join('')).join('')||'<p class="note" style="padding:12px 0">Nothing matches. Try the sources below.</p>';
+ $('mine').querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>pickCatalog(CATALOG.find(c=>c.id===b.dataset.cat)).catch(e=>alert_('Could not load that piece.')));
  $('web').innerHTML=SRC.map(s=>`<a class="item" target="_blank" rel="noopener" href="${esc(s[2](eq))}"><span><b>${esc(s[0])}</b><small>${esc(s[1])}</small></span><span class="tag">Open</span></a>`).join('');
- $('cat').querySelectorAll('button').forEach(b=>b.onclick=()=>pickCatalog(CATALOG.find(c=>c.id===b.dataset.id)).catch(e=>alert_('Could not load that piece.')));
- $('mine').querySelectorAll('.open').forEach(b=>b.onclick=async()=>{try{const r=(await Store.list()).find(x=>x.id===b.dataset.id);await openRec(r);$('find').classList.remove('on');bump()}catch(e){alert_('Could not open that file.')}});
+ $('mine').querySelectorAll('.open[data-id]').forEach(b=>b.onclick=async()=>{try{const r=(await Store.list()).find(x=>x.id===b.dataset.id);await openRec(r);$('find').classList.remove('on');bump()}catch(e){alert_('Could not open that file.')}});
  $('mine').querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap to confirm';b.classList.add('danger');setTimeout(()=>{b.dataset.armed='';b.textContent='Delete';b.classList.remove('danger')},3000);return}await Store.del(b.dataset.rm);renderFind()});
  $('mine').querySelectorAll('[data-dl]').forEach(b=>b.onclick=async()=>{const r=(await Store.list()).find(x=>x.id===b.dataset.dl);const url=URL.createObjectURL(new Blob([r.buf]));const a=document.createElement('a');a.href=url;a.download=r.fname||r.title;document.body.appendChild(a);a.click();a.remove();toast2('If nothing downloaded, this viewer blocks downloads')});
 }
@@ -371,6 +385,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 $('open').onclick=()=>{$('find').classList.add('on');$('notice').innerHTML='';renderFind();B.classList.remove('idle')};
 Store.list().catch(()=>{$('lib-warn').hidden=false});
 $('close').onclick=()=>{$('find').classList.remove('on');bump()};
+document.querySelectorAll('#sortbar button').forEach(b=>b.onclick=()=>{localStorage.setItem('pr-sort',b.dataset.s);renderFind()});
 $('q').oninput=()=>{$('notice').innerHTML='';renderFind()};
 $('pick').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];if(f)importFile(f);e.target.value=''};
