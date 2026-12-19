@@ -144,11 +144,10 @@ body.idle .px{opacity:.55}
 <div class="top" id="top">
   <button id="open" aria-label="Open library">Library</button>
   <h1 id="title">Piano roll<small id="sub">Choose a piece</small></h1>
-  <div class="fg" role="group" aria-label="Focus"><button id="fk">Notes</button><button id="fs">Sheet</button></div><button id="fx" class="sp">Exit</button>
+  <span class="tsp" aria-hidden="true"></span>
 </div>
 
 <section id="hud"><i class="hgrab"></i>
-  <div id="now" aria-live="off"></div>
   <div class="scrub"><div class="band" id="band"></div><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position"></div>
   <div class="times"><span id="t0">0:00</span><span id="barlab"></span><span id="t1">0:00</span></div>
   <div class="bar3"><button id="more" class="ghost l">Options</button>
@@ -158,7 +157,10 @@ body.idle .px{opacity:.55}
   </div>
 </section>
 
-<div id="toast"></div><div id="big" aria-hidden="true"></div><div id="asp" hidden><button id="asr" aria-label="Pause scrolling"></button><button id="as-" aria-label="Slower">−</button><b id="asv">1×</b><button id="as+" aria-label="Faster">+</button><button id="asx" aria-label="Stop auto-scroll">×</button></div><div id="busy" hidden><span id="busyt"></span><i><u id="busyb"></u></i></div><div id="note2"></div>
+<div id="toast"></div><div id="big" aria-hidden="true"></div><div id="keys" hidden><div><h3>Keyboard shortcuts</h3><dl>
+<dt>Space</dt><dd>Play / pause</dd><dt>← →</dt><dd>Back / forward 10 s</dd><dt>Shift ← →</dt><dd>Previous / next bar</dd>
+<dt>O</dt><dd>Options</dd><dt>L</dt><dd>Library</dd><dt>N S B</dt><dd>Notes / Sheet / Both</dd><dt>A</dt><dd>Auto-scroll</dd>
+<dt>− +</dt><dd>Slower / faster</dd><dt>H</dt><dd>Hide or show the bars</dd><dt>Esc</dt><dd>Close</dd><dt>?</dt><dd>This list</dd></dl><p class="note">Tap anywhere to close</p></div></div><div id="asp" hidden><button id="asr" aria-label="Pause scrolling"></button><button id="as-" aria-label="Slower">−</button><b id="asv">1×</b><button id="as+" aria-label="Faster">+</button><button id="asx" aria-label="Stop auto-scroll">×</button></div><div id="busy" hidden><span id="busyt"></span><i><u id="busyb"></u></i></div><div id="note2"></div>
 <div id="scrim"></div>
 <section id="opts" aria-label="Options">
   <div class="grab"></div>
@@ -210,6 +212,16 @@ body.idle .px{opacity:0!important;pointer-events:none}
 #asp{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));z-index:7;display:flex;align-items:center;gap:2px;background:#000c;color:#fff;border-radius:999px;padding:3px;backdrop-filter:blur(6px)}
 #asp[hidden]{display:none}#asp button{min-height:40px;min-width:40px;padding:0 10px;font-size:20px;color:#fff}#asp b{min-width:3ch;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
 #asp svg{width:18px;height:18px;fill:currentColor;display:block}
+/* batch 8 */
+.tsp{width:84px;flex:none}.top>#open{width:84px;justify-content:flex-start}
+#main:not([data-mode=both]) .px{left:auto;right:10px;top:calc(max(0px,env(safe-area-inset-top)) + 64px)}
+#main[data-mode=sheet] .pxw .px{top:calc(max(0px,env(safe-area-inset-top)) + 64px)}
+@media(min-width:1000px),(orientation:landscape) and (max-height:600px){#main:not([data-mode=both]) .px,#main[data-mode=sheet] .pxw .px{top:52px}}
+.pxw .px{left:auto;right:10px}#fallwrap .px{left:10px;top:calc(max(0px,env(safe-area-inset-top)) + 64px)}
+@media(min-width:1000px),(orientation:landscape) and (max-height:600px){#fallwrap .px{top:52px}}
+#keys{position:fixed;inset:0;z-index:40;background:#000a;display:grid;place-items:center;padding:20px}#keys[hidden]{display:none}
+#keys>div{background:var(--bg);color:var(--ink);border-radius:18px;padding:18px 22px;max-width:420px;width:100%}
+#keys h3{margin:0 0 10px;font-size:17px}#keys dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0 0 10px;font-size:15px}#keys dt{font-weight:800}#keys dd{margin:0;color:var(--mut)}
 </style></body></html>
 <style>
 #sortbar{justify-content:space-between!important;margin:0!important;font-family:Baskerville,"Baskerville Old Face",serif;font-size:15px}
