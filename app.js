@@ -38,7 +38,7 @@ function playNote(m,when,dur,vel){
  const g=ctx.createGain();g.gain.value=vel;src.connect(g);g.connect(master);
  const off=when+Math.max(dur,.3);g.gain.setValueAtTime(vel,off);g.gain.setTargetAtTime(0,off,.14);
  src.start(when);src.stop(off+1.2);
- const v={src,g};voices.push(v);src.onended=()=>{voices=voices.filter(x=>x!==v)};
+ const v={src,g,w:when};voices.push(v);src.onended=()=>{voices=voices.filter(x=>x!==v)};
 }
 function silence(){const t=ctx?ctx.currentTime:0;for(const v of voices){try{v.g.gain.cancelScheduledValues(t);v.g.gain.setValueAtTime(v.g.gain.value,t);v.g.gain.linearRampToValueAtTime(0,t+.012);v.src.stop(t+.02)}catch(e){}}voices=[]}
 
@@ -49,7 +49,7 @@ const lb=(arr,t)=>{let l=0,h=arr.length;while(l<h){const m=(l+h)>>1;if(arr[m].t<
 const barAt=t=>{const b=S.song.bars;let l=0,h=b.length-1;while(l<h){const m=(l+h+1)>>1;if(b[m].t<=t+1e-6)l=m;else h=m-1}return l};
 const loopT=()=>{const b=S.song.bars,L=S.loop;return [b[L.a].t,L.b+1<b.length?b[L.b+1].t:S.song.end]};
 const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-function curPos(){return S.playing?S.startPos+(ctx.currentTime-S.startCtx)*S.rate:S.pos}
+function curPos(){if(!S.playing)return S.pos;const t=ctx.currentTime;if(S.prev&&t<S.startCtx)return S.prev.p+(t-S.prev.c)*S.rate;return S.startPos+Math.max(0,t-S.startCtx)*S.rate}
 
 function finish(song){
  song.notes.sort((a,b)=>a.t-b.t||a.m-b.m);
@@ -62,7 +62,7 @@ function finish(song){
 
 function sheetLayout(){return localStorage.getItem('pr-layout')||'compact'}
 function renderSheet(){
- if(!osmd)return;const L=sheetLayout(),w=$('sheet').clientWidth-16,base=w<520?.62:.85;
+ if(!osmd)return;const L=sheetLayout(),w=$('sheet').clientWidth-16;sw0=w+16;const base=w<520?.62:.85;
  osmd.zoom=L==='large'?base*1.3:L==='line'?base*1.05:base*.8;
  try{osmd.setOptions({renderSingleHorizontalStaffline:L==='line'});const r=osmd.EngravingRules;r.MinimumDistanceBetweenSystems=L==='large'?3:1.5;r.StaffDistance=L==='large'?4:3;r.BetweenStaffDistance=L==='large'?4:3}catch(e){}
  $('sheet').classList.toggle('line',L==='line');
@@ -104,7 +104,7 @@ async function pickCatalog(item){
  setSong(song);S.src={cat:item.id};
 }
 function setSong(song){
- $('chk').hidden=true;
+ stop();$('chk').hidden=true;
  if(song.kind!=='practice'&&song.kind!=='map'&&!(PR&&song===PR.song))PR=null;
  S.song=song;S.pos=0;S.playing=false;S.curIdx=0;
  S.loop={on:false,a:0,b:Math.min(3,song.bars.length-1)};
@@ -127,7 +127,7 @@ const Store=(()=>{ // swap this object for a cloud backend later
 async function openBuffer(buf,name,meta){
  const u=new Uint8Array(buf),head=String.fromCharCode(...u.slice(0,4));
  if(head==='MThd'){setSong(finish(parseMidi(buf,name)));return 'midi'}
- if(head==='%PDF'){await loadPdf(buf,name);return 'pdf'}
+ if(head==='%PDF'){await loadPdf(buf.slice(0),name);return 'pdf'}
  let data;
  if(head.startsWith('PK')){let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));data=s}
  else data=new TextDecoder().decode(buf);
@@ -161,9 +161,10 @@ async function importPdf(buf,name,fname){
 }
 async function openRec(r,why){
  S.src={id:r.id};
- if(r.xml){setSong(await loadFromText(r.title,r.meta,r.xml));S.curRec=r;let seen=[];try{seen=JSON.parse(localStorage.getItem('pr-seen')||'[]')}catch(e){}
+ if(r.xml){let sg;try{sg=await loadFromText(r.title,r.meta,r.xml)}catch(e){if(!r.buf)throw e;await loadPdf(r.buf.slice(0),r.title);$('pdfsec').hidden=true;showCheck({why:'The converted score would not display, so this shows the PDF.'},true);return}setSong(sg);S.curRec=r;let seen=[];try{seen=JSON.parse(localStorage.getItem('pr-seen')||'[]')}catch(e){}
   if(r.buf&&r.meta){if(!seen.includes(r.id)){showCheck(r,false);seen.push(r.id);try{localStorage.setItem('pr-seen',JSON.stringify(seen.slice(-200)))}catch(e){}}}
   else showCheck(r,false);$('pdfsec').hidden=!(r.buf&&r.meta)}
+ else if(r.kind==='xml'||r.kind==='midi'){$('pdfsec').hidden=true;await openBuffer(r.buf.slice(0),r.title,{t:r.title,c:r.composer||''})}
  else{await loadPdf(r.buf.slice(0),r.title);$('pdfsec').hidden=true;if(why)showCheck({why},true)}
 }
 function showCheck(r,pdfView){
@@ -234,19 +235,19 @@ function play(){
  audio();if(ctx.state!=='running')ctx.resume();
  if(!S.song||!S.song.notes.length)return;
  if(S.pos>=S.song.end-.05)S.pos=0;
- S.playing=true;S.startPos=S.pos;S.startCtx=ctx.currentTime+.05;S.next=lb(S.song.notes,S.pos-1e-6);
- for(const n of S.song.notes){if(n.t>=S.pos)break;if(n.t+n.d>S.pos+.03&&S.hands[n.h])playNote(n.m,S.startCtx,(n.t+n.d-S.pos)/S.rate,.55)}
+ S.playing=true;S.prev=null;S.startPos=S.pos;S.startCtx=ctx.currentTime+.05;S.next=lb(S.song.notes,S.pos-1e-6);held();
  clearInterval(tick);tick=setInterval(sched,25);setIcon();
 }
+function held(){const p=S.startPos;for(const n of S.song.notes){if(n.t>=p)break;if(n.t+n.d>p+.03&&S.hands[n.h])playNote(n.m,S.startCtx,(n.t+n.d-p)/S.rate,.55)}}
 function stop(){if(S.playing){S.pos=curPos()}S.playing=false;clearInterval(tick);if(ctx)silence();setIcon()}
 function seek(p){
  p=Math.max(0,Math.min(S.song.end,p));S.pos=p;
- if(S.playing){silence();S.startPos=p;S.startCtx=ctx.currentTime+.03;S.next=lb(S.song.notes,p-1e-6)}
+ if(S.playing){silence();S.prev=null;S.startPos=p;S.startCtx=ctx.currentTime+.03;S.next=lb(S.song.notes,p-1e-6);if(!scrubbing)held()}
  syncCursor(p);S.dirty=true;updateUI();
 }
 function sched(){
  const song=S.song,now=ctx.currentTime,hz=now+.4,N=song.notes;
- const wrap=()=>{const [a,b]=loopT();S.startCtx+= (b-S.startPos)/S.rate;S.startPos=a;S.next=lb(N,a-1e-6)};
+ const wrap=()=>{const [a,b]=loopT();S.prev={p:S.startPos,c:S.startCtx};S.startCtx+= (b-S.startPos)/S.rate;S.startPos=a;S.next=lb(N,a-1e-6)};
  for(let guard=0;guard<4000;guard++){
   const ln=S.loop.on?loopT():null;
   if(S.next<N.length){
@@ -265,10 +266,10 @@ function syncCursor(p){
  if(!osmd||!S.song.steps.length)return;
  const st=S.song.steps;let i=Math.max(0,lb(st,p+1e-6)-1);
  if(i===S.curIdx&&osmd.cursor.cursorElement)return;
+ if(!S.stepPos)ensureStepPos();
  const c=osmd.cursor;if(i<S.curIdx){c.reset();S.curIdx=0}
  while(S.curIdx<i&&!c.iterator.EndReached){c.iterator.moveToNext();S.curIdx++}
  c.update();
- if(!S.stepPos)ensureStepPos();
  followSheet(!S.playing);
 }
 function ensureStepPos(){
@@ -338,11 +339,11 @@ function frame(){
 
 /* ---------- ui ---------- */
 function setIcon(){if(!S.playing&&typeof B!=='undefined')B.classList.remove('idle');$('ic').innerHTML=S.playing?'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>';$('play').setAttribute('aria-label',S.playing?'Pause':'Play')}
-let lastBar=-1;
+let lastBar=-1,scrubbing=false;
 function updateUI(light){
  const s=S.song;if(!s)return;
  const p=S.pos,e=Math.max(s.end,.001);
- if(document.activeElement!==$('scrub')||light)$('scrub').value=Math.round(p/e*1000);
+ if(!scrubbing)$('scrub').value=Math.round(p/e*1000);
  $('t0').textContent=fmt(p/S.rate);$('t1').textContent=fmt(s.end/S.rate);
  const b=barAt(p);$('barlab').textContent=s.bars.length&&s.notes.length?'Bar '+s.bars[b].label:'';
  {const ns=S.song.notes,i0=lb(ns,p-S.song.maxD-.01),cur=[[],[]];for(let i=i0;i<ns.length&&ns[i].t<=p+.001;i++){const n=ns[i];if(n.t+n.d>p&&S.hands[n.h])cur[n.h].push(n)}
@@ -353,12 +354,13 @@ function updateUI(light){
 }
 function loopSet(a,b){const n=S.song.bars.length-1;a=Math.max(0,Math.min(n,a));b=Math.max(a,Math.min(n,b));S.loop.a=a;S.loop.b=b;updateUI();S.dirty=true}
 let skipClick=false;
-$('play').addEventListener('pointerdown',()=>{if(S.playing&&S.song){skipClick=true;stop();updateUI();S.dirty=true;setTimeout(()=>bump(true),0)}});
+$('play').addEventListener('pointerdown',()=>{skipClick=false;if(S.playing&&S.song){skipClick=true;stop();updateUI();S.dirty=true;setTimeout(()=>bump(true),0)}});
 $('play').onclick=()=>{if(skipClick){skipClick=false;return}if(!S.song)return;S.playing?stop():play();updateUI();S.dirty=true};
 $('next').onclick=()=>{if(!S.song)return;const b=barAt(curPos()),bs=S.song.bars;if(b+1<bs.length)seek(bs[b+1].t)};
 $('prev').onclick=()=>{if(!S.song)return;const b=barAt(S.pos),cur=S.song.bars[b].t;seek(S.pos-cur>.4?cur:S.song.bars[Math.max(0,b-1)].t)};
+['pointerdown','touchstart'].forEach(ev=>$('scrub').addEventListener(ev,()=>{scrubbing=true},{passive:true}));['pointerup','pointercancel','touchend','touchcancel'].forEach(ev=>addEventListener(ev,()=>{if(scrubbing){scrubbing=false;if(S.playing)seek(curPos())}},{passive:true}));
 $('scrub').oninput=e=>{if(S.song)seek(e.target.value/1000*S.song.end)};
-$('rate').oninput=e=>{const r=e.target.value/100;if(S.playing){S.startPos=curPos();S.startCtx=ctx.currentTime}S.rate=r;$('ratelab').textContent=e.target.value+'%';updateUI()};
+$('rate').oninput=e=>{const r=e.target.value/100;if(S.playing){const t=ctx.currentTime;S.startPos=curPos();S.startCtx=t;S.prev=null;voices=voices.filter(v=>{if(v.w>t+.005){try{v.g.gain.value=0;v.src.stop()}catch(_){}return false}return true});S.next=lb(S.song.notes,S.startPos+1e-6)}S.rate=r;$('ratelab').textContent=e.target.value+'%';updateUI()};
 document.querySelectorAll('#layseg button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.l===sheetLayout());b.onclick=()=>{localStorage.setItem('pr-layout',b.dataset.l);document.querySelectorAll('#layseg button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(osmd){const p=curPos();renderSheet();syncCursor(p)}}});
 $('pdfinfo').onclick=()=>{B.classList.remove('opts');if(S.curRec){S.checkRec=S.curRec;showCheck(S.curRec,false);$('sheet').scrollTo({top:0})}};
 document.querySelectorAll('#handseg button').forEach(b=>b.onclick=()=>{const v=b.dataset.h;S.hands=[v!=='l',v!=='r'];document.querySelectorAll('#handseg button').forEach(x=>x.setAttribute('aria-pressed',x===b));S.dirty=true});
@@ -379,7 +381,7 @@ $('more').onclick=()=>{B.classList.add('opts');showPracticeMenu();bump()};
  h.addEventListener('touchstart',e=>{if(e.target.closest('input')||B.classList.contains('opts')){y0=null;return}const t=e.touches[0];y0=t.clientY;x0=t.clientX},{passive:true});
  h.addEventListener('touchend',e=>{if(y0==null)return;const t=e.changedTouches[0],dy=t.clientY-y0,dx=t.clientX-x0;y0=null;if(dy<-36&&Math.abs(dx)<Math.abs(dy)){B.classList.add('opts');showPracticeMenu();bump()}},{passive:true});
  const o=$('opts');let oy=null;
- o.addEventListener('touchstart',e=>{if(o.scrollTop>0&&!e.target.closest('.grab')){oy=null;return}oy=e.touches[0].clientY},{passive:true});
+ o.addEventListener('touchstart',e=>{if(e.target.closest('input')||o.scrollTop>0&&!e.target.closest('.grab')){oy=null;return}oy=e.touches[0].clientY},{passive:true});
  o.addEventListener('touchend',e=>{if(oy==null)return;const dy=e.changedTouches[0].clientY-oy;oy=null;if(dy>60&&o.scrollTop<=0){B.classList.remove('opts');bump()}},{passive:true});
 })();
 $('scrim').onclick=()=>{B.classList.remove('opts');bump()};
@@ -395,7 +397,7 @@ $('play').addEventListener('click',()=>setTimeout(()=>bump(true),0));
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;if(e.code==='Space'){e.preventDefault();$('play').click()}if(e.code==='ArrowLeft'){S.song&&seek(S.song.bars[Math.max(0,barAt(S.pos)-1)].t)}if(e.code==='ArrowRight'){S.song&&seek(S.song.bars[Math.min(S.song.bars.length-1,barAt(S.pos)+1)].t)}});
 let rz;new ResizeObserver(()=>{fit()}).observe($('fall'));
 const setHud=()=>document.documentElement.style.setProperty('--hud',($('hud').offsetHeight||200)+'px');setHud();new ResizeObserver(setHud).observe($('hud'));
-addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(async()=>{if(osmd){renderSheet();syncCursor(curPos())}},250)});
+let sw0=$('sheet').clientWidth;new ResizeObserver(()=>{clearTimeout(rz);rz=setTimeout(()=>{const w=$('sheet').clientWidth;if(!osmd||!S.song||w<60)return;if(Math.abs(w-sw0)>8){sw0=w;renderSheet();syncCursor(curPos())}else{S.stepPos=null;syncCursor(curPos())}},250)}).observe($('sheet'));
 
 /* ---------- find panel ---------- */
 const kindName={xml:'Notes and sheet',midi:'Notes only',pdf:'PDF',score:'Converted from PDF'};
@@ -586,7 +588,7 @@ function startPractice(w){
 /* ---------- start ---------- */
 fit();requestAnimationFrame(frame);audio();
 const saveWhere=()=>{try{if(S.src&&S.song)sessionStorage.setItem('pr-last',JSON.stringify({src:S.src,pos:S.playing?curPos():S.pos}))}catch(e){}};
-addEventListener('pagehide',saveWhere);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveWhere()});
+addEventListener('pagehide',saveWhere);document.addEventListener('visibilitychange',()=>{if(document.hidden){saveWhere();if(S.playing){stop();updateUI();S.dirty=true;B.classList.remove('idle')}}});
 (async()=>{
  let last=null;try{last=JSON.parse(sessionStorage.getItem('pr-last')||'null')}catch(e){}
  try{
