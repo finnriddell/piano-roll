@@ -12,8 +12,7 @@ const SRC=[
  ['IMSLP','Largest public-domain library. PDF, sometimes MIDI or MusicXML',q=>'https://imslp.org/index.php?title=Special%3ASearch&search='+q],
  ['Mutopia Project','Free scores, each with PDF and MIDI',q=>'https://www.mutopiaproject.org/cgibin/make-table.cgi?searchingfor='+q],
  ['MuseScore','Community scores. MusicXML and MIDI downloads',q=>'https://musescore.com/sheetmusic?text='+q],
- ['Web search for PDFs','Free piano PDFs from anywhere',q=>'https://www.google.com/search?q='+q+'+free+piano+sheet+music+pdf'],
- ['Musicnotes','Official arrangements of modern pieces, paid',q=>'https://www.musicnotes.com/search/go?w='+q]
+ ['Web search for PDFs','Free piano PDFs from anywhere',q=>'https://www.google.com/search?q='+q+'+free+piano+sheet+music+pdf']
 ];
 
 /* ---------- state ---------- */
@@ -372,7 +371,7 @@ async function renderFind(){
  let groups=[];
  const put=(h,i)=>{let g=groups.find(g=>g.h===h);if(!g)groups.push(g={h,l:[]});g.l.push(i)};
  if(by==='composer'){items.forEach(i=>put(sn(i.c),i));groups.sort((x,y)=>cmp(x.h,y.h));groups.forEach(g=>g.l.sort((x,y)=>cmp(x.t,y.t)))}
- else if(by==='level'){items.forEach(i=>put(i.r?'★'.repeat(i.r):'Not rated',i));groups.sort((x,y)=>(x.h[0]==='N'?9:x.h.length)-(y.h[0]==='N'?9:y.h.length));groups.forEach(g=>g.l.sort((x,y)=>cmp(x.t,y.t)))}
+ else if(by==='level'){items.forEach(i=>put(i.r?'★'.repeat(i.r):'Not rated',i));groups.sort((x,y)=>(y.h[0]==='N'?0:y.h.length)-(x.h[0]==='N'?0:x.h.length));groups.forEach(g=>g.l.sort((x,y)=>cmp(x.t,y.t)))}
  else if(by==='added'){groups=[{h:'',l:items.slice().sort((x,y)=>y.added-x.added||cmp(x.t,y.t))}]}
  else groups=[{h:'',l:items.slice().sort((x,y)=>cmp(x.t,y.t))}];
  const stars=i=>`<span class="stars" role="group" aria-label="Difficulty">${[1,2,3,4,5].map(n=>`<button data-rate="${esc(i.id)}" data-n="${n}" aria-label="${n} of 5" class="${n<=i.r?'on':''}">★</button>`).join('')}</span>`;
@@ -380,7 +379,7 @@ async function renderFind(){
  $('mine').innerHTML=groups.map(g=>(g.h?`<h3 class="gh">${esc(g.h)}</h3>`:'')+g.l.map(row).join('')).join('')||'<p class="note" style="padding:12px 0">Nothing matches. Try the sources below.</p>';
  $('mine').querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{const id=b.dataset.rate,n=+b.dataset.n,cur=RT[id]||0;RT[id]=cur===n?0:n;try{localStorage.setItem('pr-rate',JSON.stringify(RT))}catch(e){}renderFind()});
  $('mine').querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>pickCatalog(CATALOG.find(c=>c.id===b.dataset.cat)).catch(e=>alert_('Could not load that piece.')));
- $('web').innerHTML=SRC.map(s=>`<a class="item" target="_blank" rel="noopener" href="${esc(s[2](eq))}"><span><b>${esc(s[0])}</b><small>${esc(s[1])}</small></span><span class="tag">Open</span></a>`).join('');
+ const wq=encodeURIComponent($('wq').value.trim());$('web').innerHTML=!wq?'':SRC.map(s=>`<a class="item" target="_blank" rel="noopener" href="${esc(s[2](wq))}"><span><b>${esc(s[0])}</b><small>${esc(s[1])}</small></span><span class="tag">Open</span></a>`).join('');
  $('mine').querySelectorAll('.open[data-id]').forEach(b=>b.onclick=async()=>{try{const r=(await Store.list()).find(x=>x.id===b.dataset.id);await openRec(r);$('find').classList.remove('on');bump()}catch(e){alert_('Could not open that file.')}});
  $('mine').querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap to confirm';b.classList.add('danger');setTimeout(()=>{b.dataset.armed='';b.textContent='Delete';b.classList.remove('danger')},3000);return}await Store.del(b.dataset.rm);renderFind()});
  $('mine').querySelectorAll('[data-dl]').forEach(b=>b.onclick=async()=>{const r=(await Store.list()).find(x=>x.id===b.dataset.dl);const url=URL.createObjectURL(new Blob([r.buf]));const a=document.createElement('a');a.href=url;a.download=r.fname||r.title;document.body.appendChild(a);a.click();a.remove();toast2('If nothing downloaded, this viewer blocks downloads')});
@@ -390,6 +389,7 @@ $('open').onclick=()=>{$('find').classList.add('on');$('notice').innerHTML='';re
 Store.list().catch(()=>{$('lib-warn').hidden=false});
 $('close').onclick=()=>{$('find').classList.remove('on');bump()};
 $('sortsel').onchange=e=>{localStorage.setItem('pr-sort',e.target.value);renderFind()};
+$('wq').oninput=renderFind;$('wq').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('q').oninput=()=>{$('notice').innerHTML='';renderFind()};
 $('pick').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];if(f)importFile(f);e.target.value=''};
@@ -557,4 +557,18 @@ addEventListener('pagehide',saveWhere);document.addEventListener('visibilitychan
  $('find').classList.add('on');$('notice').innerHTML='';renderFind();
 })();
 window.__app={S,importFile,loadFromText,setSong,dbg:()=>({fits,W,H,dpr,cw:cv.width,ch:cv.height,t:ctx&&ctx.currentTime,st:ctx&&ctx.state})};
+
+/* ---------- split divider ---------- */
+(function(){const m=$('main'),fw=$('fallwrap'),sp=$('split');
+ const apply=p=>{fw.style.flexBasis=p+'%'};
+ const row=()=>matchMedia('(min-width:1000px)').matches;
+ const saved=+localStorage.getItem('pr-split');
+ const go=()=>{if(m.dataset.mode==='both'&&saved)apply(saved);else fw.style.flexBasis=''};
+ new MutationObserver(go).observe(m,{attributes:true,attributeFilter:['data-mode']});go();
+ let on=false;
+ sp.addEventListener('pointerdown',e=>{on=true;sp.setPointerCapture(e.pointerId);m.classList.add('drag')});
+ sp.addEventListener('pointermove',e=>{if(!on)return;const r=m.getBoundingClientRect();const p=row()?(e.clientX-r.left)/r.width*100:(e.clientY-r.top)/r.height*100;const c=Math.max(15,Math.min(80,p));apply(c);localStorage.setItem('pr-split',c.toFixed(1));S.dirty=true;fit()});
+ const end=()=>{if(!on)return;on=false;m.classList.remove('drag');fit();if(osmd)setTimeout(()=>syncCursor(curPos()),50)};
+ sp.addEventListener('pointerup',end);sp.addEventListener('pointercancel',end);
+})();
 }

@@ -17,16 +17,16 @@ button:active{transform:scale(.95)}
 button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 /* stage */
 #main{position:absolute;inset:0;display:flex;flex-direction:column}
-#fallwrap{position:relative;background:#0f1013;overflow:hidden;flex:0 0 46%;transition:flex-basis .35s var(--ease)}
+#split{display:none;flex:none;height:22px;margin:-11px 0;position:relative;z-index:5;touch-action:none;cursor:row-resize;align-items:center;justify-content:center}#split i{width:44px;height:5px;border-radius:3px;background:#888;box-shadow:0 0 0 2px #0f1013}#main[data-mode=both] #split{display:flex}#main.drag *{transition:none!important}@media(min-width:1000px){#split{width:22px;height:auto;margin:0 -11px;cursor:col-resize}#split i{width:5px;height:44px}}#fallwrap{position:relative;background:#0f1013;overflow:hidden;flex:0 0 46%;transition:flex-basis .35s var(--ease)}
 #fall{position:absolute;left:0;top:0;width:100%;height:100%;display:block;transition:height .35s var(--ease)}
 body:not(.idle) #main[data-mode=fall] #fall{height:calc(100% - var(--hud,200px))}
-#sheet{background:#fff;color:#000;overflow:auto;position:relative;flex:1 1 0;min-height:0;-webkit-overflow-scrolling:touch;transition:flex-grow .35s var(--ease)}
+#sheet{background:#fff;color:#000;overflow-x:hidden;overflow-y:auto;touch-action:pan-y;overscroll-behavior-x:none;position:relative;flex:1 1 0;min-height:0;-webkit-overflow-scrolling:touch;transition:flex-grow .35s var(--ease)}
 #main[data-mode=fall] #fallwrap{flex:0 0 100%}#main[data-mode=fall] #sheet{flex:0 0 0;overflow:hidden}
 #main[data-mode=sheet] #fallwrap{flex:0 0 0}
 @media(min-width:1000px){#main{flex-direction:row}#main[data-mode=both] #fallwrap{flex:0 0 50%}}
 #empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;color:#aab0bc;font-size:16px}
 #sheet canvas{display:block;width:100%;height:auto;border-bottom:1px solid #ddd}
-#osmd{padding:8px 8px 200px}#main[data-mode=sheet] #osmd{padding-top:calc(64px + env(safe-area-inset-top))}
+#osmd{padding:8px 8px 200px;overflow:hidden}#osmd svg{max-width:100%;height:auto}#main[data-mode=sheet] #osmd{padding-top:calc(64px + env(safe-area-inset-top))}
 #pdf{padding-bottom:180px}#main[data-mode=sheet] #pdf{padding-top:calc(56px + env(safe-area-inset-top))}
 #msg{position:absolute;top:calc(60px + env(safe-area-inset-top));left:16px;right:16px;font-size:14px;color:#656a73;pointer-events:none;z-index:1}
 /* overlays */
@@ -102,13 +102,14 @@ body.opts #opts{transform:none}body.opts #scrim{opacity:1;pointer-events:auto}
 .item{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);text-align:left;border-radius:0;min-height:60px;width:100%;font-weight:400}
 .item b{display:block;font-weight:600}.item small,.note{color:var(--mut);font-size:14px}
 a.item{color:inherit;text-decoration:none}
-.stars{display:flex;flex:none}.stars button{min-width:24px;min-height:44px;padding:0;background:none;font-size:15px;color:var(--line);border-radius:0}.stars button.on{color:var(--ink)}.item{flex-wrap:wrap}.gh{margin:14px 0 0;padding:6px 0;font-size:13px;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line)}#sortbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:6px 0 0;font-size:14px;color:var(--mut)}#sortbar select{appearance:none;-webkit-appearance:none;background:none;border:0;border-radius:0;color:var(--ink);font:inherit;font-weight:600;min-height:44px;padding:0 18px 0 2px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 4px center}.tag{font-size:13px;color:var(--mut);white-space:nowrap}
+.stars{display:flex;flex:none}.stars button{min-width:24px;min-height:44px;padding:0;background:none;font-size:15px;color:var(--line);border-radius:0}.stars button.on{color:var(--ink)}.item{flex-wrap:wrap}.gh{font-family:Baskerville,"Baskerville Old Face",serif;font-size:16px;margin:14px 0 0;padding:6px 0;font-size:13px;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line)}#sortbar,#sortbar select{font-family:Baskerville,"Baskerville Old Face",serif}#sortbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:6px 0 0;font-size:14px;color:var(--mut)}#sortbar select{appearance:none;-webkit-appearance:none;background:none;border:0;border-radius:0;color:var(--ink);font:inherit;font-weight:600;min-height:44px;padding:0 18px 0 2px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 4px center}.tag{font-size:13px;color:var(--mut);white-space:nowrap}
 .note{margin:0}.warn{border-left:3px solid var(--acc);padding:4px 0 4px 12px;font-size:15px}
 .solid{background:var(--ink);color:var(--bg)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <main id="main" data-mode="both">
   <div id="fallwrap"><canvas id="fall"></canvas><div id="empty"></div></div>
+  <div id="split" role="separator" aria-orientation="horizontal" aria-label="Resize notes and sheet"><i></i></div>
   <div id="sheet"><div id="chk" hidden></div><div id="msg"></div><div id="osmd"></div><div id="pdf"></div></div>
 </main>
 
@@ -155,8 +156,9 @@ a.item{color:inherit;text-decoration:none}
   <h2>Add your own file</h2>
   <div><button id="pick" class="solid">Choose a file</button> <p class="note" style="margin-top:10px">MusicXML, MXL, MIDI or PDF. It is saved here on this phone and opens right away. MusicXML gives notes and sheet music, MIDI gives notes only, and a PDF shows as sheet music.</p><input type="file" id="file" hidden></div>
   <h2>Find free sheet music online</h2>
+  <input id="wq" type="search" placeholder="Piece or composer, e.g. Clair de Lune" autocomplete="off" style="width:100%">
   <div class="list" id="web"></div>
-  <p class="note">Opens each site in a new tab. Download a MusicXML or MIDI file if one is offered, then choose it above.</p>
+  <p class="note">Type a piece and tap a site: it opens that site's search in a new tab, best sources first. Download a MusicXML or MIDI file if one is offered (a PDF works too), then use Choose a file above.</p>
 </div></div>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))</script><script src="lib/osmd.min.js"></script><script src="lib/pdf.min.js"></script><script src="omr.js"></script><script src="app.js"></script>
 </body></html>
