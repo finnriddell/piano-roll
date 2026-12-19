@@ -566,13 +566,16 @@ window.__app={S,importFile,loadFromText,setSong,dbg:()=>({fits,W,H,dpr,cw:cv.wid
 (function(){const m=$('main'),fw=$('fallwrap'),sp=$('split');
  const apply=p=>{fw.style.flexBasis=p+'%'};
  const row=()=>matchMedia('(min-width:1000px)').matches;
- const saved=+localStorage.getItem('pr-split');
- const go=()=>{if(m.dataset.mode==='both'&&saved)apply(saved);else fw.style.flexBasis=''};
+ const go=()=>{const saved=+localStorage.getItem('pr-split');if(m.dataset.mode==='both'&&saved)apply(saved);else fw.style.flexBasis=''};
  new MutationObserver(go).observe(m,{attributes:true,attributeFilter:['data-mode']});go();
  let on=false;
- sp.addEventListener('pointerdown',e=>{on=true;sp.setPointerCapture(e.pointerId);m.classList.add('drag')});
- sp.addEventListener('pointermove',e=>{if(!on)return;const r=m.getBoundingClientRect();const p=row()?(e.clientX-r.left)/r.width*100:(e.clientY-r.top)/r.height*100;const c=Math.max(15,Math.min(80,p));apply(c);localStorage.setItem('pr-split',c.toFixed(1));S.dirty=true;fit()});
- const end=()=>{if(!on)return;on=false;m.classList.remove('drag');fit();if(osmd)setTimeout(()=>syncCursor(curPos()),50)};
- sp.addEventListener('pointerup',end);sp.addEventListener('pointercancel',end);
+ const pt=e=>(e.touches&&e.touches[0])||(e.changedTouches&&e.changedTouches[0])||e;
+ const mv=e=>{if(!on)return;if(e.cancelable)e.preventDefault();const t=pt(e),r=m.getBoundingClientRect();const p=row()?(t.clientX-r.left)/r.width*100:(t.clientY-r.top)/r.height*100;const c=Math.max(15,Math.min(80,p));apply(c);try{localStorage.setItem('pr-split',c.toFixed(1))}catch(_){}S.dirty=true;fit()};
+ const end=()=>{if(!on)return;on=false;m.classList.remove('drag');for(const [n,f] of [['touchmove',mv],['touchend',end],['touchcancel',end],['pointermove',mv],['pointerup',end],['pointercancel',end]])removeEventListener(n,f);fit();if(osmd)setTimeout(()=>syncCursor(curPos()),50)};
+ const st=e=>{if(on)return;on=true;if(e.cancelable)e.preventDefault();e.stopPropagation();m.classList.add('drag');
+  if(e.type==='touchstart'){addEventListener('touchmove',mv,{passive:false});addEventListener('touchend',end);addEventListener('touchcancel',end)}
+  else{addEventListener('pointermove',mv);addEventListener('pointerup',end);addEventListener('pointercancel',end)}};
+ sp.addEventListener('touchstart',st,{passive:false});
+ sp.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;st(e)});
 })();
 }
