@@ -102,7 +102,7 @@ body.opts #opts{transform:none}body.opts #scrim{opacity:1;pointer-events:auto}
 .item{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);text-align:left;border-radius:0;min-height:60px;width:100%;font-weight:400}
 .item b{display:block;font-weight:600}.item small,.note{color:var(--mut);font-size:14px}
 a.item{color:inherit;text-decoration:none}
-.stars{display:flex;flex:none}.stars button{min-width:28px;min-height:44px;padding:0;background:none;font-size:17px;color:var(--line);border-radius:0}.stars button.on{color:var(--ink)}.item{flex-wrap:wrap}.gh{margin:18px 0 0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:700}#sortbar{margin:12px 0 4px}.tag{font-size:13px;color:var(--mut);white-space:nowrap}
+.stars{display:flex;flex:none}.stars button{min-width:24px;min-height:44px;padding:0;background:none;font-size:15px;color:var(--line);border-radius:0}.stars button.on{color:var(--ink)}.item{flex-wrap:wrap}.gh{margin:14px 0 0;padding:6px 0;font-size:13px;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line)}#sortbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:6px 0 0;font-size:14px;color:var(--mut)}#sortbar select{appearance:none;-webkit-appearance:none;background:none;border:0;border-radius:0;color:var(--ink);font:inherit;font-weight:600;min-height:44px;padding:0 18px 0 2px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 4px center}.tag{font-size:13px;color:var(--mut);white-space:nowrap}
 .note{margin:0}.warn{border-left:3px solid var(--acc);padding:4px 0 4px 12px;font-size:15px}
 .solid{background:var(--ink);color:var(--bg)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -134,7 +134,7 @@ a.item{color:inherit;text-decoration:none}
 <section id="opts" aria-label="Options">
   <div class="grab"></div>
   <div class="sec"><h3>Speed <b id="ratelab">100%</b></h3>
-    <input type="range" id="rate" min="30" max="150" step="5" value="100" aria-label="Speed">
+    <input type="range" id="rate" min="30" max="100" step="5" value="100" aria-label="Speed">
     <div class="chips"><button data-r="50">50%</button><button data-r="75">75%</button><button data-r="100">100%</button></div></div>
   <div class="sec"><h3>Hands</h3>
     <div class="seg" id="handseg" role="group"><button data-h="both" aria-pressed="true">Both</button><button data-h="r" aria-pressed="false">Right</button><button data-h="l" aria-pressed="false">Left</button></div></div>
@@ -150,7 +150,7 @@ a.item{color:inherit;text-decoration:none}
 <div id="find"><div class="in">
   <div class="row"><input id="q" type="search" placeholder="Search your library" autocomplete="off" style="flex:1"><button id="close" class="solid">Done</button></div>
   <div id="notice"></div>
-  <div class="seg" id="sortbar" role="group" aria-label="Sort library"><button data-s="composer">Composer</button><button data-s="added">Newest</button><button data-s="level">Level</button><button data-s="title">A–Z</button></div>
+  <label id="sortbar">Sort <select id="sortsel" aria-label="Sort library"><option value="composer">Composer</option><option value="added">Newest</option><option value="level">Rating</option><option value="title">Title</option></select></label>
   <div class="list" id="mine"></div><p class="note" id="lib-warn" hidden>This viewer would not let the page keep files, so nothing here will be remembered.</p>
   <h2>Add your own file</h2>
   <div><button id="pick" class="solid">Choose a file</button> <p class="note" style="margin-top:10px">MusicXML, MXL, MIDI or PDF. It is saved here on this phone and opens right away. MusicXML gives notes and sheet music, MIDI gives notes only, and a PDF shows as sheet music.</p><input type="file" id="file" hidden></div>

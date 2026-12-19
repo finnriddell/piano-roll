@@ -225,6 +225,7 @@ function play(){
  if(!S.song||!S.song.notes.length)return;
  if(S.pos>=S.song.end-.05)S.pos=0;
  S.playing=true;S.startPos=S.pos;S.startCtx=ctx.currentTime+.05;S.next=lb(S.song.notes,S.pos-1e-6);
+ for(const n of S.song.notes){if(n.t>=S.pos)break;if(n.t+n.d>S.pos+.03&&S.hands[n.h])playNote(n.m,S.startCtx,(n.t+n.d-S.pos)/S.rate,.55)}
  clearInterval(tick);tick=setInterval(sched,25);setIcon();
 }
 function stop(){if(S.playing){S.pos=curPos()}S.playing=false;clearInterval(tick);if(ctx)silence();setIcon()}
@@ -331,7 +332,7 @@ $('lp').onclick=()=>{if(!S.song)return;const on=!S.loop.on;S.loop.on=on;$('lp').
 $('a-').onclick=()=>loopSet(S.loop.a-1,S.loop.b);$('a+').onclick=()=>loopSet(S.loop.a+1,S.loop.b);
 $('b-').onclick=()=>loopSet(S.loop.a,S.loop.b-1);$('b+').onclick=()=>loopSet(S.loop.a,S.loop.b+1);
 $('here').onclick=()=>{const b=barAt(S.pos);loopSet(b,b+3)};
-function setMode(m){$('main').dataset.mode=m;document.body.classList.toggle('focused',m!=='both');document.querySelectorAll('#viewseg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===m));setTimeout(()=>{fit();if(osmd)syncCursor(S.pos)},380);if(m!=='both'&&S.playing)bump(true)}
+function setMode(m){$('main').dataset.mode=m;document.body.classList.toggle('focused',m!=='both');document.querySelectorAll('#viewseg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===m));setTimeout(()=>{fit();if(osmd){const c=osmd.cursor;c.reset();S.curIdx=0;c.show();syncCursor(curPos())}},380);if(m!=='both'&&S.playing)bump(true)}
 document.querySelectorAll('#viewseg button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 $('fk').onclick=()=>setMode('fall');$('fs').onclick=()=>setMode('sheet');$('fx').onclick=()=>setMode('both');
 document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{$('rate').value=b.dataset.r;$('rate').dispatchEvent(new Event('input'))});
@@ -361,23 +362,23 @@ async function renderFind(){
  let saved=[];try{saved=await Store.list()}catch(e){}
 
  const sn=c=>{c=String(c||'').split(',')[0].replace(/\(.*?\)/g,'').trim();return c?c.split(/\s+/).pop():'Unknown'};
- const RT=(()=>{try{return JSON.parse(localStorage.getItem('pr-rate')||'{}')}catch(e){return{}}})(),SEED={"ode": 1, "minuet": 2, "elise": 3, "gym": 3, "clem": 4, "bach": 3},rate=i=>i.id in RT?RT[i.id]:(i.mine?0:SEED[i.id]||0);
+ const RT=(()=>{try{return JSON.parse(localStorage.getItem('pr-rate')||'{}')}catch(e){return{}}})(),rate=i=>RT[i.id]||0;
  let items=saved.map(r=>({id:r.id,mine:1,t:r.title,c:r.composer||(r.meta&&r.meta.c)||'',lv:0,added:r.added||0,sub:(kindName[r.kind]||'')+' · '+Math.max(1,Math.round(r.size/1024))+' KB'}))
   .concat(CATALOG.map(c=>({id:c.id,mine:0,t:c.t,c:c.c,lv:0,added:0,sub:'Starter piece'})));
  items.forEach(i=>i.r=rate(i));items=items.filter(i=>!q||(i.t+' '+i.c).toLowerCase().includes(q));
  const by=localStorage.getItem('pr-sort')||'composer';
- document.querySelectorAll('#sortbar button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===by));
+ $('sortsel').value=by;
  const cmp=(x,y)=>x.localeCompare(y,undefined,{sensitivity:'base'});
  let groups=[];
  const put=(h,i)=>{let g=groups.find(g=>g.h===h);if(!g)groups.push(g={h,l:[]});g.l.push(i)};
  if(by==='composer'){items.forEach(i=>put(sn(i.c),i));groups.sort((x,y)=>cmp(x.h,y.h));groups.forEach(g=>g.l.sort((x,y)=>cmp(x.t,y.t)))}
- else if(by==='level'){items.forEach(i=>put(i.r?i.r+(i.r===1?' star':' stars'):'Not rated',i));groups.sort((x,y)=>(parseInt(x.h)||9)-(parseInt(y.h)||9));groups.forEach(g=>g.l.sort((x,y)=>cmp(x.t,y.t)))}
+ else if(by==='level'){items.forEach(i=>put(i.r?'★'.repeat(i.r):'Not rated',i));groups.sort((x,y)=>(x.h[0]==='N'?9:x.h.length)-(y.h[0]==='N'?9:y.h.length));groups.forEach(g=>g.l.sort((x,y)=>cmp(x.t,y.t)))}
  else if(by==='added'){groups=[{h:'',l:items.slice().sort((x,y)=>y.added-x.added||cmp(x.t,y.t))}]}
  else groups=[{h:'',l:items.slice().sort((x,y)=>cmp(x.t,y.t))}];
  const stars=i=>`<span class="stars" role="group" aria-label="Difficulty">${[1,2,3,4,5].map(n=>`<button data-rate="${esc(i.id)}" data-n="${n}" aria-label="${n} of 5" class="${n<=i.r?'on':''}">★</button>`).join('')}</span>`;
  const row=i=>`<div class="item"><button class="open" data-${i.mine?'id':'cat'}="${esc(i.id)}"><b>${esc(i.t)}</b><small>${i.c&&by!=='composer'?esc(i.c)+' · ':''}${esc(i.sub)}</small></button>${stars(i)}${i.mine?`<span class="acts"><button data-dl="${esc(i.id)}">Export</button><button data-rm="${esc(i.id)}">Delete</button></span>`:''}</div>`;
  $('mine').innerHTML=groups.map(g=>(g.h?`<h3 class="gh">${esc(g.h)}</h3>`:'')+g.l.map(row).join('')).join('')||'<p class="note" style="padding:12px 0">Nothing matches. Try the sources below.</p>';
- $('mine').querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{const id=b.dataset.rate,n=+b.dataset.n,cur=id in RT?RT[id]:(CATALOG.some(c=>c.id===id)?SEED[id]||0:0);RT[id]=cur===n?0:n;try{localStorage.setItem('pr-rate',JSON.stringify(RT))}catch(e){}renderFind()});
+ $('mine').querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{const id=b.dataset.rate,n=+b.dataset.n,cur=RT[id]||0;RT[id]=cur===n?0:n;try{localStorage.setItem('pr-rate',JSON.stringify(RT))}catch(e){}renderFind()});
  $('mine').querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>pickCatalog(CATALOG.find(c=>c.id===b.dataset.cat)).catch(e=>alert_('Could not load that piece.')));
  $('web').innerHTML=SRC.map(s=>`<a class="item" target="_blank" rel="noopener" href="${esc(s[2](eq))}"><span><b>${esc(s[0])}</b><small>${esc(s[1])}</small></span><span class="tag">Open</span></a>`).join('');
  $('mine').querySelectorAll('.open[data-id]').forEach(b=>b.onclick=async()=>{try{const r=(await Store.list()).find(x=>x.id===b.dataset.id);await openRec(r);$('find').classList.remove('on');bump()}catch(e){alert_('Could not open that file.')}});
@@ -388,7 +389,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 $('open').onclick=()=>{$('find').classList.add('on');$('notice').innerHTML='';renderFind();B.classList.remove('idle')};
 Store.list().catch(()=>{$('lib-warn').hidden=false});
 $('close').onclick=()=>{$('find').classList.remove('on');bump()};
-document.querySelectorAll('#sortbar button').forEach(b=>b.onclick=()=>{localStorage.setItem('pr-sort',b.dataset.s);renderFind()});
+$('sortsel').onchange=e=>{localStorage.setItem('pr-sort',e.target.value);renderFind()};
 $('q').oninput=()=>{$('notice').innerHTML='';renderFind()};
 $('pick').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];if(f)importFile(f);e.target.value=''};
