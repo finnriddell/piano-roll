@@ -1,5 +1,6 @@
 {
 const $=id=>document.getElementById(id);
+const LAND=()=>matchMedia('(min-width:1000px),(orientation:landscape) and (max-height:600px)').matches;
 const CATALOG=[
  {id:'ode',t:'Ode to Joy',c:'Beethoven',lv:'Beginner',f:'scores/ode-to-joy.musicxml',bpm:100},
  {id:'minuet',t:'Minuet in G',c:'Petzold, long credited to Bach',lv:'Beginner',f:'scores/minuet-in-g.musicxml',bpm:120},
@@ -59,6 +60,14 @@ function finish(song){
  return song;
 }
 
+function sheetLayout(){return localStorage.getItem('pr-layout')||'compact'}
+function renderSheet(){
+ if(!osmd)return;const L=sheetLayout(),w=$('sheet').clientWidth-16,base=w<520?.62:.85;
+ osmd.zoom=L==='large'?base*1.3:L==='line'?base*1.05:base*.8;
+ try{osmd.setOptions({renderSingleHorizontalStaffline:L==='line'});const r=osmd.EngravingRules;r.MinimumDistanceBetweenSystems=L==='large'?3:1.5;r.StaffDistance=L==='large'?4:3;r.BetweenStaffDistance=L==='large'?4:3}catch(e){}
+ $('sheet').classList.toggle('line',L==='line');
+ osmd.render();S.curIdx=0;osmd.cursor.show();osmd.cursor.reset();osmd.cursor.update();
+}
 /* ---------- loading ---------- */
 async function loadFromText(name,meta,data,isBin){
  stop();
@@ -66,7 +75,7 @@ async function loadFromText(name,meta,data,isBin){
  const box=$('osmd');box.innerHTML='';$('pdf').innerHTML='';
  const w=$('sheet').clientWidth-16;
  osmd=new opensheetmusicdisplay.OpenSheetMusicDisplay(box,{autoResize:false,backend:'svg',drawTitle:false,drawSubtitle:false,drawComposer:false,drawPartNames:false,drawCredits:false,followCursor:false,cursorsOptions:[{type:0,color:'#ff6a3d',alpha:.5,follow:false}]});
- await osmd.load(data);osmd.zoom=w<520?.62:.85;osmd.render();
+ await osmd.load(data);renderSheet();
  const bpm=meta.bpm||osmd.Sheet.DefaultStartTempoInBpm||90;
  const SM=osmd.Sheet.SourceMeasures;const tp=meta.tempoBars?meta.tempoBars.map(x=>({at:(SM.find(m=>m.MeasureNumber===x.bar)||SM[0]).AbsoluteTimestamp.RealValue,bpm:x.bpm})):(meta.tempos||[{at:0,bpm}]);song.bpm=tp[tp.length-1].bpm;
  const w2s=x=>{let s=0;for(let i=0;i<tp.length;i++){const a=tp[i].at,b=i+1<tp.length?tp[i+1].at:Infinity;if(x>a)s+=(Math.min(x,b)-a)*240/tp[i].bpm}return s};
@@ -152,8 +161,10 @@ async function importPdf(buf,name,fname){
 }
 async function openRec(r,why){
  S.src={id:r.id};
- if(r.xml){setSong(await loadFromText(r.title,r.meta,r.xml));showCheck(r,false)}
- else{await loadPdf(r.buf.slice(0),r.title);if(why)showCheck({why},true)}
+ if(r.xml){setSong(await loadFromText(r.title,r.meta,r.xml));S.curRec=r;let seen=[];try{seen=JSON.parse(localStorage.getItem('pr-seen')||'[]')}catch(e){}
+  if(r.buf&&r.meta){if(!seen.includes(r.id)){showCheck(r,false);seen.push(r.id);try{localStorage.setItem('pr-seen',JSON.stringify(seen.slice(-200)))}catch(e){}}}
+  else showCheck(r,false);$('pdfsec').hidden=!(r.buf&&r.meta)}
+ else{await loadPdf(r.buf.slice(0),r.title);$('pdfsec').hidden=true;if(why)showCheck({why},true)}
 }
 function showCheck(r,pdfView){
  const c=$('chk');let h='';
@@ -259,6 +270,7 @@ function syncCursor(p){
  c.update();
  const el=c.cursorElement,sh=$('sheet');if(!el||!sh.clientHeight)return;
  const er=el.getBoundingClientRect(),sr=sh.getBoundingClientRect();
+ if($('sheet').classList.contains('line')){sh.scrollTo({left:sh.scrollLeft+er.left-sr.left-sr.width*.3,behavior:'smooth'});return}
  if(er.top<sr.top+sr.height*.15||er.bottom>sr.top+sr.height*.6)sh.scrollTo({top:sh.scrollTop+er.top-sr.top-sr.height*.25,behavior:'smooth'});
 }
 
@@ -273,7 +285,7 @@ function draw(){
  if(!song||!song.notes.length||!W)return;
  const pos=curPos(),lo=song.lo,hi=song.hi;
  let whites=0;const wi={};for(let m=lo;m<=hi;m++)if(!isBlack(m))wi[m]=whites++;
- const ww=W/whites,kh=Math.max(54,Math.min(110,H*.2)),fa=H-kh;
+ const ww=W/whites,kh=LAND()?Math.max(70,Math.min(150,H*.3)):Math.max(54,Math.min(110,H*.2)),fa=H-kh;
  const keyX=m=>{if(!isBlack(m))return [wi[m]*ww,ww];const bw=ww*.6;return [(wi[m-1]+1)*ww-bw/2,bw]};
  const look=6*60/song.bpm,pps=fa/look;
  const Y=t=>fa-(t-pos)*pps;
@@ -329,6 +341,8 @@ $('next').onclick=()=>{if(!S.song)return;const b=barAt(curPos()),bs=S.song.bars;
 $('prev').onclick=()=>{if(!S.song)return;const b=barAt(S.pos),cur=S.song.bars[b].t;seek(S.pos-cur>.4?cur:S.song.bars[Math.max(0,b-1)].t)};
 $('scrub').oninput=e=>{if(S.song)seek(e.target.value/1000*S.song.end)};
 $('rate').oninput=e=>{const r=e.target.value/100;if(S.playing){S.startPos=curPos();S.startCtx=ctx.currentTime}S.rate=r;$('ratelab').textContent=e.target.value+'%';updateUI()};
+document.querySelectorAll('#layseg button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.l===sheetLayout());b.onclick=()=>{localStorage.setItem('pr-layout',b.dataset.l);document.querySelectorAll('#layseg button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(osmd){const p=curPos();renderSheet();syncCursor(p)}}});
+$('pdfinfo').onclick=()=>{B.classList.remove('opts');if(S.curRec){S.checkRec=S.curRec;showCheck(S.curRec,false);$('sheet').scrollTo({top:0})}};
 document.querySelectorAll('#handseg button').forEach(b=>b.onclick=()=>{const v=b.dataset.h;S.hands=[v!=='l',v!=='r'];document.querySelectorAll('#handseg button').forEach(x=>x.setAttribute('aria-pressed',x===b));S.dirty=true});
 $('lp').onclick=()=>{if(!S.song)return;const on=!S.loop.on;S.loop.on=on;$('lp').setAttribute('aria-pressed',on);$('loopbox').style.display=on?'flex':'none';if(on){const b=barAt(S.pos);loopSet(b,b+3)}updateUI();S.dirty=true};
 $('a-').onclick=()=>loopSet(S.loop.a-1,S.loop.b);$('a+').onclick=()=>loopSet(S.loop.a+1,S.loop.b);
@@ -355,7 +369,7 @@ $('play').addEventListener('click',()=>setTimeout(()=>bump(true),0));
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;if(e.code==='Space'){e.preventDefault();$('play').click()}if(e.code==='ArrowLeft'){S.song&&seek(S.song.bars[Math.max(0,barAt(S.pos)-1)].t)}if(e.code==='ArrowRight'){S.song&&seek(S.song.bars[Math.min(S.song.bars.length-1,barAt(S.pos)+1)].t)}});
 let rz;new ResizeObserver(()=>{fit()}).observe($('fall'));
 const setHud=()=>document.documentElement.style.setProperty('--hud',($('hud').offsetHeight||200)+'px');setHud();new ResizeObserver(setHud).observe($('hud'));
-addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(async()=>{if(osmd){const w=$('sheet').clientWidth-16;osmd.zoom=w<520?.62:.85;osmd.render();S.curIdx=0;osmd.cursor.show();osmd.cursor.reset();osmd.cursor.update();syncCursor(S.pos)}},250)});
+addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(async()=>{if(osmd){renderSheet();syncCursor(curPos())}},250)});
 
 /* ---------- find panel ---------- */
 const kindName={xml:'Notes and sheet',midi:'Notes only',pdf:'PDF',score:'Converted from PDF'};
@@ -565,7 +579,7 @@ window.__app={S,importFile,loadFromText,setSong,dbg:()=>({fits,W,H,dpr,cw:cv.wid
 /* ---------- split divider ---------- */
 (function(){const m=$('main'),fw=$('fallwrap'),sp=$('split');
  const apply=p=>{fw.style.flexBasis=p+'%'};
- const row=()=>matchMedia('(min-width:1000px)').matches;
+ const row=()=>LAND();
  const go=()=>{const saved=+localStorage.getItem('pr-split');if(m.dataset.mode==='both'&&saved)apply(saved);else fw.style.flexBasis=''};
  new MutationObserver(go).observe(m,{attributes:true,attributeFilter:['data-mode']});go();
  let on=false;
