@@ -123,11 +123,21 @@ a.item{color:inherit;text-decoration:none}
  #opts{max-width:none;left:auto;width:min(420px,60%);border-radius:22px 0 0 22px;top:0;max-height:none;transform:translateX(105%)}
  body.opts #opts{transform:none}
 }
+</style><style>
+.px{position:absolute;left:8px;top:calc(max(0px,env(safe-area-inset-top)) + 52px);z-index:6;width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;background:#000a;color:#fff;font-size:20px;line-height:34px;font-weight:600;backdrop-filter:blur(6px)}
+.pxw{position:sticky;top:0;height:0;z-index:6}.pxw .px{top:8px;background:#000a}
+#main[data-mode=sheet] .pxw .px{top:56px}
+body.idle .px{opacity:.55}
+.hgrab{position:absolute;top:4px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--line);pointer-events:none}
+#hud{touch-action:pan-x}
+@media(min-width:1000px),(orientation:landscape) and (max-height:600px){.hgrab{display:none}.px{top:48px}}
+#split i{background:#9aa0ac!important;width:56px!important;opacity:1}
+@media(min-width:1000px),(orientation:landscape) and (max-height:600px){#split i{width:5px!important;height:56px!important}}
 </style></head><body>
 <main id="main" data-mode="both">
-  <div id="fallwrap"><canvas id="fall"></canvas><div id="empty"></div></div>
+  <div id="fallwrap"><canvas id="fall"></canvas><button class="px" data-p="notes" aria-label="Hide notes">×</button><div id="empty"></div></div>
   <div id="split" role="separator" aria-orientation="horizontal" aria-label="Resize notes and sheet"><i></i></div>
-  <div id="sheet"><div id="chk" hidden></div><div id="msg"></div><div id="osmd"></div><div id="pdf"></div></div>
+  <div id="sheet"><div class="pxw"><button class="px" data-p="sheet" aria-label="Hide sheet">×</button></div><div id="chk" hidden></div><div id="msg"></div><div id="osmd"></div><div id="pdf"></div></div>
 </main>
 
 <div class="top" id="top">
@@ -136,7 +146,7 @@ a.item{color:inherit;text-decoration:none}
   <div class="fg" role="group" aria-label="Focus"><button id="fk">Notes</button><button id="fs">Sheet</button></div><button id="fx" class="sp">Exit</button>
 </div>
 
-<section id="hud">
+<section id="hud"><i class="hgrab"></i>
   <div id="now" aria-live="off"></div>
   <div class="scrub"><div class="band" id="band"></div><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position"></div>
   <div class="times"><span id="t0">0:00</span><span id="barlab"></span><span id="t1">0:00</span></div>
