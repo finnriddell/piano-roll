@@ -25,6 +25,7 @@ const SAMP=[];for(let o=0;o<=8;o++)for(const [n,k] of [['C',0],['Ds',3],['Fs',6]
 function audio(){
  if(ctx)return;
  const AC=window.AudioContext||window.webkitAudioContext;ctx=new AC();
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){} // sound even with the iPhone silent switch on
  master=ctx.createGain();master.gain.value=.8;const comp=ctx.createDynamicsCompressor();master.connect(comp);comp.connect(ctx.destination);
  let n=0;
  SAMP.forEach(async s=>{try{const r=await fetch('s/'+s.n+'.mp3');const ab=await r.arrayBuffer();s.buf=await new Promise((ok,no)=>ctx.decodeAudioData(ab,ok,no))}catch(e){}
@@ -48,6 +49,7 @@ const nameOf=n=>n.nm||(PC[n.m%12]);
 const lb=(arr,t)=>{let l=0,h=arr.length;while(l<h){const m=(l+h)>>1;if(arr[m].t<t)l=m+1;else h=m}return l};
 const barAt=t=>{const b=S.song.bars;let l=0,h=b.length-1;while(l<h){const m=(l+h+1)>>1;if(b[m].t<=t+1e-6)l=m;else h=m-1}return l};
 const loopT=()=>{const b=S.song.bars,L=S.loop;return [b[L.a].t,L.b+1<b.length?b[L.b+1].t:S.song.end]};
+const inLoop=p=>{if(S.loop.on){const [a,b]=loopT();if(p>=b-1e-6)return a}return p}; // past the end of the loop means back to its start
 const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 function curPos(){if(!S.playing)return S.pos;const t=ctx.currentTime;if(S.prev&&t<S.startCtx)return S.prev.p+(t-S.prev.c)*S.rate;return S.startPos+Math.max(0,t-S.startCtx)*S.rate}
 
@@ -69,34 +71,55 @@ function renderSheet(){
  osmd.render();S.stepPos=null;S.curIdx=0;osmd.cursor.show();osmd.cursor.reset();osmd.cursor.update();
 }
 /* ---------- loading ---------- */
+// bar order as played: repeats and 1st/2nd endings (D.C. and D.S. are not followed)
+function playOrder(SM){
+ const T=opensheetmusicdisplay.RepetitionInstructionEnum,has=(l,t)=>(l||[]).find(r=>r.type===t),n=SM.length,out=[];
+ const fwd=SM.map(m=>!!has(m.FirstRepetitionInstructions,T.StartLine)),back=SM.map(m=>!!has(m.LastRepetitionInstructions,T.BackJumpLine)),end=[];
+ let cur=null;SM.forEach((m,i)=>{const e=has(m.FirstRepetitionInstructions,T.Ending);if(e)cur=e.endingIndices;else if(fwd[i])cur=null;end[i]=cur;if(has(m.LastRepetitionInstructions,T.Ending)||back[i])cur=null});
+ const later=(i,p)=>{for(let j=i+1;j<n&&!fwd[j];j++)if(end[j]&&end[j].includes(p))return true;return false};
+ for(let i=0,start=0,pass=1;i<n&&out.length<5000;){
+  if(fwd[i]&&i!==start){start=i;pass=1}
+  if(end[i]&&!end[i].includes(pass)){i++;continue}
+  out.push(i);
+  if(back[i]){if(pass<2||(end[i]&&end[i].includes(pass+1))||later(i,pass+1)){pass++;i=start;continue}start=i+1;pass=1}
+  else if(end[i]&&end[i]!==end[i+1]&&!later(i,pass+1)){start=i+1;pass=1}
+  i++;
+ }
+ return out;
+}
+function clearSheet(){osmd=null;$('osmd').innerHTML='';$('pdf').innerHTML=''}
 const nf=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
 let opT=null;function opening(t){clearTimeout(opT);opT=setTimeout(()=>busy('Opening '+t,.1),150)}
 function opened(){clearTimeout(opT);opT=null;busy(null)}
 function prog(p){if(!$('busy').hidden)$('busyb').style.width=Math.round(p*100)+'%'}
 async function loadFromText(name,meta,data,isBin){
  stop();await nf();
- const song={title:meta.t||name,composer:meta.c||'',notes:[],bars:[{t:0,label:'1'}],steps:[],end:0,kind:'xml'};
- const box=$('osmd');box.innerHTML='';$('pdf').innerHTML='';
- const w=$('sheet').clientWidth-16;
+ const song={title:meta.t||name,composer:meta.c||'',notes:[],bars:[],steps:[],nsrc:0,end:0,kind:'xml'};
+ const box=$('osmd'),old=[osmd,[...box.childNodes],[...$('pdf').childNodes]];clearSheet();
+ try{
  osmd=new opensheetmusicdisplay.OpenSheetMusicDisplay(box,{autoResize:false,backend:'svg',drawTitle:false,drawSubtitle:false,drawComposer:false,drawPartNames:false,drawCredits:false,followCursor:false,cursorsOptions:[{type:0,color:'#ff6a3d',alpha:.5,follow:false}]});
- await osmd.load(data);prog(.35);await nf();renderSheet();prog(.85);await nf();
- const bpm=meta.bpm||osmd.Sheet.DefaultStartTempoInBpm||90;
- const SM=osmd.Sheet.SourceMeasures;const tp=meta.tempoBars?meta.tempoBars.map(x=>({at:(SM.find(m=>m.MeasureNumber===x.bar)||SM[0]).AbsoluteTimestamp.RealValue,bpm:x.bpm})):(meta.tempos||[{at:0,bpm}]);song.bpm=tp[tp.length-1].bpm;
+ await osmd.load(data);if(!osmd.Sheet||!osmd.Sheet.SourceMeasures.length)throw new Error('It has no music in it.');prog(.35);await nf();renderSheet();prog(.85);await nf();
+}catch(e){osmd=old[0];box.replaceChildren(...old[1]);$('pdf').replaceChildren(...old[2]);throw e} // keep the open piece working
+ const SM=osmd.Sheet.SourceMeasures,bpm=meta.bpm||osmd.Sheet.DefaultStartTempoInBpm||90;
+ if(!meta.bpm&&!meta.tempoBars){const l=[];for(const m of SM){const v=m.TempoInBPM||bpm;if(!l.length||l[l.length-1].bpm!==v)l.push({at:m.AbsoluteTimestamp.RealValue,bpm:v})}if(l.length>1)meta={...meta,tempos:l}}
+ const tp=meta.tempoBars?meta.tempoBars.map(x=>({at:(SM.find(m=>m.MeasureNumber===x.bar)||SM[0]).AbsoluteTimestamp.RealValue,bpm:x.bpm})):(meta.tempos||[{at:0,bpm}]);song.bpm=tp[tp.length-1].bpm;
  const w2s=x=>{let s=0;for(let i=0;i<tp.length;i++){const a=tp[i].at,b=i+1<tp.length?tp[i+1].at:Infinity;if(x>a)s+=(Math.min(x,b)-a)*240/tp[i].bpm}return s};
- song.bars=osmd.Sheet.SourceMeasures.map((m,i)=>({t:w2s(m.AbsoluteTimestamp.RealValue),label:String(m.MeasureNumber)}));
+ const M=SM.map(m=>{const at=m.AbsoluteTimestamp.RealValue,t=w2s(at);return{at,t,len:w2s(at+m.Duration.RealValue)-t,label:String(m.MeasureNumber),steps:[],notes:[]}});let mi=0;
  const c=osmd.cursor;c.show();c.reset();let guard=0;
  while(!c.iterator.EndReached&&guard++<20000){
-  const it=c.iterator,wn=it.currentTimeStamp.RealValue,ts=w2s(wn);song.steps.push({t:ts});
+  const it=c.iterator,wn=it.currentTimeStamp.RealValue,ts=w2s(wn);while(mi+1<M.length&&M[mi+1].at<=wn+1e-9)mi++;M[mi].steps.push({t:ts-M[mi].t,s:song.nsrc++});
   for(const ve of it.CurrentVoiceEntries)for(const nt of ve.Notes){
    if(nt.isRest())continue;let len=nt.Length.RealValue;
    if(nt.NoteTie){if(nt.NoteTie.StartNote!==nt)continue;len=nt.NoteTie.Duration.RealValue}
    if(len<=0)continue;
-   let nm;try{const P=nt.Pitch,L={0:'C',2:'D',4:'E',5:'F',7:'G',9:'A',11:'B'}[P.FundamentalNote];nm=L+(P.AccidentalHalfTones>0?'♯':P.AccidentalHalfTones<0?'♭':'')}catch(e){}
-   song.notes.push({t:ts,d:w2s(wn+len)-ts,m:nt.halfTone+12,h:nt.ParentStaff.idInMusicSheet===1?1:0,nm});
+   let nm;try{const P=nt.Pitch,L={0:'C',2:'D',4:'E',5:'F',7:'G',9:'A',11:'B'}[P.FundamentalNote];nm=L+(P.AccidentalHalfTones>0?'♯':'♭').repeat(Math.abs(P.AccidentalHalfTones))}catch(e){}
+   M[mi].notes.push({t:ts-M[mi].t,d:w2s(wn+len)-ts,m:nt.halfTone+12,h:nt.ParentStaff.idInMusicSheet===1?1:0,nm});
   }
   it.moveToNext();
  }
  c.reset();c.update();
+ let T=0;for(const i of playOrder(SM)){const m=M[i],at=x=>({...x,t:T+x.t});song.bars.push({t:T,label:m.label});song.steps.push(...m.steps.map(at));song.notes.push(...m.notes.map(at));T+=m.len}
+ for(const [b,on,m] of meta.held||[]){const t=w2s(M[b].at+on/16),i=song.notes.findIndex(n=>n.m===m&&Math.abs(n.t-t)<.01),p=song.notes.find(n=>n.m===m&&Math.abs(n.t+n.d-t)<.02);if(i>=0&&p){p.d+=song.notes[i].d;song.notes.splice(i,1)}}
  try{song.fifths=SM[0].ActiveKeySignature.Key}catch(e){}
  S.curIdx=0;
  return finish(song);
@@ -109,14 +132,14 @@ async function pickCatalog(item){
  setSong(song);S.src={cat:item.id}}finally{opened()}
 }
 function setSong(song){
- stop();$('chk').hidden=true;
+ stop();$('chk').hidden=true;$('pdfsec').hidden=true;S.tapP=false;if(AS.on)asStop();
  if(song.kind!=='practice'&&song.kind!=='map'&&!(PR&&song===PR.song))PR=null;
  S.song=song;S.pos=0;S.playing=false;S.curIdx=0;
  S.loop={on:false,a:0,b:Math.min(3,song.bars.length-1)};
  $('lp').setAttribute('aria-pressed','false');$('loopbox').style.display='none';
  $('title').firstChild.nodeValue=song.title;$('sub').textContent=song.composer||(song.kind==='midi'?'MIDI file':song.kind==='pdf'?'PDF':'');
  const e=$('empty');
- if(song.kind==='map'){e.style.display='none'}else if(!song.notes.length){e.style.display='flex';e.textContent=song.kind==='pdf'?'This PDF is shown as sheet music. To see falling notes, it has to be turned into MusicXML first.':'No notes found in this file.'}else e.style.display='none';
+ if(song.kind==='map'){e.style.display='none'}else if(!song.notes.length){e.style.display='flex';e.innerHTML=song.kind==='pdf'?'<div>This PDF is shown as sheet music. To see falling notes, it has to be turned into MusicXML first.<br>'+CLAUDE+'</div>':'No notes found in this file.'}else e.style.display='none';
  if(song.kind==='midi'){$('msg').textContent='MIDI has notes but no notation. Load a MusicXML file to see sheet music.'}else $('msg').textContent='';
  $('find').classList.remove('on');
  syncCursor(0);setIcon();updateUI();S.dirty=true;
@@ -132,11 +155,11 @@ const Store=(()=>{ // swap this object for a cloud backend later
 })();
 async function openBuffer(buf,name,meta){
  const u=new Uint8Array(buf),head=String.fromCharCode(...u.slice(0,4));
- if(head==='MThd'){setSong(finish(parseMidi(buf,name)));return 'midi'}
+ if(head==='MThd'){const m=finish(parseMidi(buf,name));clearSheet();setSong(m);return 'midi'}
  if(head==='%PDF'){await loadPdf(buf.slice(0),name);return 'pdf'}
  let data;
  if(head.startsWith('PK')){let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));data=s}
- else data=new TextDecoder().decode(buf);
+ else data=new TextDecoder(u[0]===255&&u[1]===254?'utf-16le':u[0]===254&&u[1]===255?'utf-16be':'utf-8').decode(buf);
  setSong(await loadFromText(name,meta||{t:name},data));return 'xml'
 }
 async function importFile(file){
@@ -144,22 +167,26 @@ async function importFile(file){
   const buf=await file.arrayBuffer(),name=file.name.replace(/\.[^.]+$/,'');
   if(String.fromCharCode(...new Uint8Array(buf.slice(0,4)))==='%PDF'){$('find').classList.remove('on');return await importPdf(buf,name,file.name)}
   const kind=await openBuffer(buf,name);
-  try{await Store.put({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:name,composer:(S.song&&S.song.composer)||'',kind,buf,added:Date.now(),size:buf.byteLength,fname:file.name});toast2('Saved to your library')}catch(e){toast2('Opened, but this browser would not save it')}
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);S.src={id};
+  try{await Store.put({id,title:name,composer:(S.song&&S.song.composer)||'',kind,buf,added:Date.now(),size:buf.byteLength,fname:file.name});toast2('Saved to your library')}catch(e){toast2('Opened, but this browser would not save it')}
  }catch(err){busy(null);$('find').classList.remove('on');alert_(('Could not open that file. '+(err&&err.message||'')).slice(0,200))}
 }
 /* ---------- PDF -> notes, on this device ---------- */
 const need=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(new Error('Could not load the PDF reader. Check your connection.'));document.head.appendChild(e)});
 let libP=null;const pdfLibs=()=>libP||(libP=need('lib/pdf.min.js').then(()=>need('omr.js')).catch(e=>{libP=null;throw e}));
 function busy(t,p){const b=$('busy');b.hidden=t==null;if(t!=null){$('busyt').textContent=t;$('busyb').style.width=Math.round((p||0)*100)+'%'}}
+// where a PDF this app cannot read can be converted by hand
+const CLAUDE='<a class="cl" target="_blank" rel="noopener" href="https://claude.ai/code/project/chan_01Ag8zHczgDkb9EvpY67tUSi">Convert with Claude</a><small>Send the PDF there, save the MusicXML file you get back, then add it with Choose a file.</small>';
+const OMRV=2; // raise with OMR.version: saved PDFs are read again when the reader gets better
+async function convert(buf,name,note){
+ await pdfLibs();pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
+ const doc=await pdfjsLib.getDocument({data:buf.slice(0)}).promise,r=await OMR.convertPdf(pdfjsLib,doc,note),t=r.title||name;
+ return{kind:'score',title:t,xml:r.xml,meta:{v:OMR.version,t,c:r.composer||'',tempoBars:r.tempos.length?r.tempos:undefined,uncertain:r.uncertain,held:r.held,bars:r.bars,notes:r.notes,tempoFound:r.tempos.length>0}};
+}
 async function importPdf(buf,name,fname){
  let rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:name,kind:'pdf',buf,added:Date.now(),size:buf.byteLength,fname},why='';
  busy('Reading the notes from your PDF',0);
- try{await pdfLibs();
-  pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
-  const doc=await pdfjsLib.getDocument({data:buf.slice(0)}).promise;
-  const r=await OMR.convertPdf(pdfjsLib,doc,(t,p)=>busy(t,p));
-  const t=r.title||name;
-  rec=Object.assign(rec,{kind:'score',title:t,xml:r.xml,meta:{t,c:r.composer||'',tempoBars:r.tempos.length?r.tempos:undefined,uncertain:r.uncertain,bars:r.bars,notes:r.notes,tempoFound:r.tempos.length>0}});
+ try{Object.assign(rec,await convert(buf,name,busy));
  }catch(e){why=e&&e.unsupported?e.message:'I could not read notes from this PDF ('+((e&&e.message)||'unknown problem')+'). It can only show the PDF.'}
  busy(null);
  let saved=true;try{await Store.put(rec)}catch(e){saved=false}
@@ -168,16 +195,19 @@ async function importPdf(buf,name,fname){
  toast2(saved?(rec.xml?'Converted and saved to your library':'Saved to your library'):'Opened, but this browser would not save it');
 }
 async function openRec(r,why){
- S.src={id:r.id};
- if(r.xml){let sg;try{sg=await loadFromText(r.title,r.meta,r.xml)}catch(e){if(!r.buf)throw e;await loadPdf(r.buf.slice(0),r.title);$('pdfsec').hidden=true;showCheck({why:'The converted score would not display, so this shows the PDF.'},true);return}setSong(sg);S.curRec=r;let seen=[];try{seen=JSON.parse(localStorage.getItem('pr-seen')||'[]')}catch(e){}
+ if(r.kind==='score'&&r.buf&&r.meta&&(r.meta.v||1)<OMRV)try{const n=await convert(r.buf,r.title,busy);n.meta.t=r.meta.t;n.meta.c=r.meta.c;r.xml=n.xml;r.meta=n.meta;await Store.put(r)}catch(e){}finally{busy(null)}
+ await openRec_(r,why);S.src={id:r.id};
+}
+async function openRec_(r,why){
+ if(r.xml){let sg;try{sg=await loadFromText(r.title,r.meta,r.xml)}catch(e){if(!r.buf)throw e;await loadPdf(r.buf.slice(0),r.title);showCheck({why:'The converted score would not display, so this shows the PDF.'},true);return}setSong(sg);S.curRec=r;let seen=[];try{seen=JSON.parse(localStorage.getItem('pr-seen')||'[]')}catch(e){}
   if(r.buf&&r.meta){if(!seen.includes(r.id)){showCheck(r,false);seen.push(r.id);try{localStorage.setItem('pr-seen',JSON.stringify(seen.slice(-200)))}catch(e){}}}
   else showCheck(r,false);$('pdfsec').hidden=!(r.buf&&r.meta)}
- else if(r.kind==='xml'||r.kind==='midi'){$('pdfsec').hidden=true;await openBuffer(r.buf.slice(0),r.title,{t:r.title,c:r.composer||''})}
- else{await loadPdf(r.buf.slice(0),r.title);$('pdfsec').hidden=true;if(why)showCheck({why},true)}
+ else if(r.kind==='xml'||r.kind==='midi'){await openBuffer(r.buf.slice(0),r.title,{t:r.title,c:r.composer||''})}
+ else{await loadPdf(r.buf.slice(0),r.title);if(why)showCheck({why},true)}
 }
 function showCheck(r,pdfView){
  const c=$('chk');let h='';
- if(r.why){h='<b>Showing the PDF only.</b> '+esc(r.why)}
+ if(r.why){h='<b>Showing the PDF only.</b> '+esc(r.why)+'<div class="row">'+CLAUDE+'</div>'}
  else if(pdfView){h='<b>This is your original PDF.</b>'+'<div class="row"><button id="chkback">Back to converted score</button></div>'}
  else{
   const m=r.meta||{},u=m.uncertain||[];
@@ -188,24 +218,25 @@ function showCheck(r,pdfView){
   h+='<div class="row"><button id="chkpdf">See original PDF</button><button id="chkhide">Hide this</button></div>';
  }
  c.innerHTML=h;c.hidden=false;
- c.querySelectorAll('[data-bar]').forEach(b=>b.onclick=()=>{const i=Math.max(0,Math.min(S.song.bars.length-1,+b.dataset.bar-1));seek(S.song.bars[i].t);bump()});
+ c.querySelectorAll('[data-bar]').forEach(b=>b.onclick=()=>{const i=Math.max(0,S.song.bars.findIndex(x=>x.label===b.dataset.bar));seek(S.song.bars[i].t);bump()});
  const q=id=>c.querySelector(id);
  if(q('#chkhide'))q('#chkhide').onclick=()=>{c.hidden=true};
- if(q('#chkpdf'))q('#chkpdf').onclick=async()=>{await loadPdf(r.buf.slice(0),r.title);showCheck(r,true);S.checkRec=r};
+ if(q('#chkpdf'))q('#chkpdf').onclick=async()=>{await loadPdf(r.buf.slice(0),r.title);$('empty').textContent='';showCheck(r,true);S.checkRec=r};
  if(q('#chkback'))q('#chkback').onclick=()=>openRec(S.checkRec||r);
  if(pdfView&&!r.why)S.checkRec=r;
 }
 function toast2(t){const el=$('note2');el.textContent=t;el.classList.remove('on');void el.offsetWidth;el.classList.add('on')}
-function alert_(t){$('msg').textContent=t;$('msg').style.color='#c0392b'}
+const alert_=toast2;
 async function loadPdf(buf,name){
- await pdfLibs();stop();$('osmd').innerHTML='';const host=$('pdf');host.innerHTML='';osmd=null;
+ await pdfLibs();stop();const host=$('pdf');
  pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
- const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+ const pdf=await pdfjsLib.getDocument({data:buf}).promise;clearSheet();
  const song={title:name,composer:'',notes:[],bars:[{t:0,label:'1'}],steps:[],end:0,kind:'pdf'};
  setSong(song);
  const w=$('sheet').clientWidth,dpr=Math.min(2,window.devicePixelRatio||1);
  for(let i=1;i<=pdf.numPages;i++){
-  const pg=await pdf.getPage(i),v0=pg.getViewport({scale:1}),sc=w/v0.width,v=pg.getViewport({scale:sc*dpr});
+  const pg=await pdf.getPage(i),v0=pg.getViewport({scale:1}),sc=(w||innerWidth)/v0.width,v=pg.getViewport({scale:sc*dpr});
+  if(S.song!==song)return; // another piece was opened meanwhile
   const cv=document.createElement('canvas');cv.width=v.width;cv.height=v.height;host.appendChild(cv);
   await pg.render({canvasContext:cv.getContext('2d'),viewport:v}).promise;
  }
@@ -213,27 +244,29 @@ async function loadPdf(buf,name){
 function parseMidi(buf,name){
  const dv=new DataView(buf);let p=0;const u32=()=>{const v=dv.getUint32(p);p+=4;return v},u16=()=>{const v=dv.getUint16(p);p+=2;return v};
  u32();u32();const fmt=u16(),nt=u16(),div=u16();if(div&0x8000)throw new Error('This MIDI timing is not supported.');
- const tempos=[[0,500000]],ons=[];let sig=[4,4];
+ const tempos=[],sigs=[],ons=[];
  for(let t=0;t<nt&&p<buf.byteLength;t++){
   u32();const len=u32(),end=p+len;let tick=0,run=0;const open={};
   const vlq=()=>{let v=0,b;do{b=dv.getUint8(p++);v=(v<<7)|(b&127)}while(b&128);return v};
   while(p<end){tick+=vlq();let s=dv.getUint8(p);if(s&128){p++;run=s}else s=run;
    const ty=s&0xf0,ch=s&15;
-   if(s===0xff){const mt=dv.getUint8(p++),l=vlq();if(mt===0x51)tempos.push([tick,(dv.getUint8(p)<<16)|(dv.getUint8(p+1)<<8)|dv.getUint8(p+2)]);if(mt===0x58&&!ons.length)sig=[dv.getUint8(p),2**dv.getUint8(p+1)];p+=l}
+   if(s===0xff){const mt=dv.getUint8(p++),l=vlq();if(mt===0x51)tempos.push([tick,(dv.getUint8(p)<<16)|(dv.getUint8(p+1)<<8)|dv.getUint8(p+2)]);if(mt===0x58)sigs.push([tick,div*4*dv.getUint8(p)/2**dv.getUint8(p+1)]);p+=l}
    else if(s===0xf0||s===0xf7){p+=vlq()}
    else if(ty===0xc0||ty===0xd0){p++}
    else{const a=dv.getUint8(p++),b=dv.getUint8(p++);
     if(ch===9)continue;
     if(ty===0x90&&b>0)open[ch+':'+a]=[tick,b];
-    else if(ty===0x80||(ty===0x90&&b===0)){const o=open[ch+':'+a];if(o){ons.push({a:o[0],b:tick,m:a,v:o[1]});delete open[ch+':'+a]}}}
+    else if(ty===0x80||(ty===0x90&&b===0)){const o=open[ch+':'+a];if(o){ons.push({a:o[0],b:tick,m:a,k:t});delete open[ch+':'+a]}}}
   }
   p=end;
  }
- tempos.sort((x,y)=>x[0]-y[0]);
+ const at0=(l,v)=>{l.sort((x,y)=>x[0]-y[0]);if(!l.length||l[0][0]>0)l.unshift([0,v])};at0(tempos,500000);at0(sigs,div*4);
+ // two tracks are the two hands, higher one right; otherwise split at middle C
+ const avg=k=>{const l=ons.filter(o=>o.k===k);return l.reduce((s,o)=>s+o.m,0)/l.length},ks=[...new Set(ons.map(o=>o.k))],rh=ks.length===2?(avg(ks[0])>=avg(ks[1])?ks[0]:ks[1]):null;
  const sec=tk=>{let s=0,pt=0,us=500000;for(const [t,u] of tempos){if(t>=tk)break;s+=(t-pt)/div*us/1e6;pt=t;us=u}return s+(tk-pt)/div*us/1e6};
- const song={title:name,composer:'',notes:ons.map(o=>({t:sec(o.a),d:Math.max(.05,sec(o.b)-sec(o.a)),m:o.m,h:o.m<60?1:0})),bars:[],steps:[],kind:'midi',bpm:60e6/tempos[0][1]};
- const barLen=60/song.bpm*sig[0]*(4/sig[1]);const last=Math.max(0,...song.notes.map(n=>n.t+n.d));
- for(let i=0,t=0;t<last;i++,t+=barLen)song.bars.push({t,label:String(i+1)});
+ const song={title:name,composer:'',notes:ons.map(o=>({t:sec(o.a),d:Math.max(.05,sec(o.b)-sec(o.a)),m:o.m,h:(rh===null?o.m<60:o.k!==rh)?1:0})),bars:[],steps:[],kind:'midi',bpm:60e6/tempos[0][1]};
+ const last=Math.max(0,...ons.map(o=>o.b));
+ for(let tk=0,j=0;tk<last;tk+=Math.max(1,sigs[j][1])){while(j+1<sigs.length&&sigs[j+1][0]<=tk)j++;song.bars.push({t:sec(tk),label:String(song.bars.length+1)})}
  if(!song.bars.length)song.bars.push({t:0,label:'1'});
  return song;
 }
@@ -242,14 +275,14 @@ function parseMidi(buf,name){
 function play(){
  audio();if(ctx.state!=='running')ctx.resume();
  if(!S.song||!S.song.notes.length)return;
- if(S.pos>=S.song.end-.05)S.pos=0;
+ if(S.pos>=S.song.end-.05)S.pos=0;S.pos=inLoop(S.pos);
  if(AS.on)asStop();S.tapP=false;S.playing=true;S.prev=null;S.startPos=S.pos;S.startCtx=ctx.currentTime+.05;S.next=lb(S.song.notes,S.pos-1e-6);held();
  clearInterval(tick);tick=setInterval(sched,25);setIcon();
 }
 function held(){const p=S.startPos;for(const n of S.song.notes){if(n.t>=p)break;if(n.t+n.d>p+.03&&S.hands[n.h])playNote(n.m,S.startCtx,(n.t+n.d-p)/S.rate,.55)}}
 function stop(){if(S.playing){S.pos=curPos()}S.playing=false;clearInterval(tick);if(ctx)silence();setIcon()}
 function seek(p){
- p=Math.max(0,Math.min(S.song.end,p));S.pos=p;
+ p=Math.max(0,Math.min(S.song.end,p));if(S.playing)p=inLoop(p);S.pos=p;
  if(S.playing){silence();S.prev=null;S.startPos=p;S.startCtx=ctx.currentTime+.03;S.next=lb(S.song.notes,p-1e-6);if(!scrubbing)held()}
  syncCursor(p);S.dirty=true;updateUI();
 }
@@ -272,7 +305,7 @@ function sched(){
 /* ---------- cursor / sheet ---------- */
 function syncCursor(p){
  if(!osmd||!S.song.steps.length)return;
- const st=S.song.steps;let i=Math.max(0,lb(st,p+1e-6)-1);
+ const st=S.song.steps;const i=st[Math.max(0,lb(st,p+1e-6)-1)].s; // printed position
  if(i===S.curIdx&&osmd.cursor.cursorElement)return;
  if(!S.stepPos)ensureStepPos();
  const c=osmd.cursor;if(i<S.curIdx){c.reset();S.curIdx=0}
@@ -285,16 +318,16 @@ function ensureStepPos(){
  if(S.stepPos)return S.stepPos;
  const c=osmd.cursor,sr=sh.getBoundingClientRect(),out=[];let d=null;
  c.reset();
- for(let i=0;i<st.length;i++){c.update();const el=c.cursorElement;
+ const n=S.song.nsrc;for(let i=0;i<n;i++){c.update();const el=c.cursorElement;
   if(el){const l=parseFloat(el.style.left)||0,t=parseFloat(el.style.top)||0;if(!d){const r=el.getBoundingClientRect(),o=$('osmd').getBoundingClientRect();d={x:r.left-o.left-l,y:r.top-o.top-t}}out.push({x:l+d.x,y:t+d.y,h:el.height||0})}else out.push(out[out.length-1]||{x:0,y:0});
   if(c.iterator.EndReached)break;c.iterator.moveToNext()}
- while(out.length<st.length)out.push(out[out.length-1]);
+ while(out.length<n)out.push(out[out.length-1]);
  c.reset();S.curIdx=0;c.update();S.stepPos=out;return out;
 }
 function followSheet(snap){
  const sh=$('sheet');if(!osmd||!sh.clientHeight||!S.song.steps.length)return;
  const sp=S.stepPos||ensureStepPos();if(!sp)return;
- const st=S.song.steps,p=curPos(),i=Math.max(0,lb(st,p+1e-6)-1),a=sp[i],b=sp[Math.min(i+1,sp.length-1)];
+ const st=S.song.steps,p=curPos(),i=Math.max(0,lb(st,p+1e-6)-1),si=st[i].s,a=sp[si],b=i+1<st.length&&st[i+1].s===si+1?sp[si+1]:a;
  const t0=st[i].t,t1=i+1<st.length?st[i+1].t:t0+1,f=Math.max(0,Math.min(1,(p-t0)/((t1-t0)||1)));
  const move=(cur,tg)=>snap||Math.abs(tg-cur)<.5?tg:cur+(tg-cur)*.18;
  const ob=$('osmd');if(sh.classList.contains('line')){const tx=a.x+(b.x-a.x)*f+ob.offsetLeft-sh.clientWidth*.3;sh.scrollLeft=move(sh.scrollLeft,Math.max(0,tx))}
@@ -307,7 +340,7 @@ function noteHit(e){
  if(!r||bd0>14*14)return null;const sp=S.stepPos||ensureStepPos();if(!sp)return null;
  const o=$('osmd').getBoundingClientRect(),cx=(r.left+r.right)/2-o.left,cy=(r.top+r.bottom)/2-o.top;
  let best=-1,bd=1e9;for(let i=0;i<sp.length;i++){const q=sp[i];if(cy<q.y-20||cy>q.y+(q.h||200)+20)continue;const d=Math.abs(q.x+6-cx);if(d<bd){bd=d;best=i}}
-if(best<0||bd>60)return null;const t=S.song.steps[best].t;return t>0?t:1e-6;
+if(best<0||bd>60)return null;let t=null;for(const x of S.song.steps)if(x.s===best&&(t===null||Math.abs(x.t-S.pos)<Math.abs(t-S.pos)))t=x.t;return t>0?t:1e-6; // in a repeat, the time through nearest to where you are
 }
 /* ---------- falling view ---------- */
 const cv=$('fall'),g=cv.getContext('2d');let W=0,H=0,dpr=1;
@@ -348,11 +381,10 @@ function draw(){
  for(let m=lo;m<=hi;m++){if(!isBlack(m))continue;const [x,w]=keyX(m);g.fillStyle=pressed[m]!==undefined?COLD[pressed[m]]:'#16171b';g.fillRect(x,fa+2,w,(kh-2)*.62)}
 }
 let lastF=0;
-function frame(now){const dt=Math.min(.1,Math.max(0,(now-lastF)/1000));lastF=now;
+function frame(now){const dt=Math.min(.1,Math.max(0,(now-lastF)/1000));lastF=now;requestAnimationFrame(frame); // first, so an error in one frame cannot stop the rest
  if(AS.on&&AS.run)asStep(dt);
  if(S.song&&S.playing){S.pos=curPos();S.dirty=true;syncCursor(S.pos);followSheet(false);updateUI(true)}
  if(S.dirty){S.dirty=false;draw()}
- requestAnimationFrame(frame);
 }
 
 /* ---------- ui ---------- */
@@ -368,7 +400,7 @@ function updateUI(light){
  if(light)return;
  if(S.loop.on){$('av').textContent=s.bars[S.loop.a].label;$('bv').textContent=s.bars[S.loop.b].label;const [a,z]=loopT();const bd=$('band');bd.style.display='block';bd.style.left=(a/e*100)+'%';bd.style.width=((z-a)/e*100)+'%'}else $('band').style.display='none';
 }
-function loopSet(a,b){const n=S.song.bars.length-1;a=Math.max(0,Math.min(n,a));b=Math.max(a,Math.min(n,b));S.loop.a=a;S.loop.b=b;updateUI();S.dirty=true}
+function loopSet(a,b){const n=S.song.bars.length-1;a=Math.max(0,Math.min(n,a));b=Math.max(a,Math.min(n,b));S.loop.a=a;S.loop.b=b;if(S.playing&&inLoop(curPos())!==curPos())seek(curPos());updateUI();S.dirty=true}
 let skipClick=false;
 $('play').addEventListener('pointerdown',()=>{skipClick=false;S.tapP=false;if(S.playing&&S.song){skipClick=true;stop();updateUI();S.dirty=true;setTimeout(()=>bump(true),0)}});
 $('play').onclick=()=>{S.tapP=false;if(skipClick){skipClick=false;return}if(!S.song)return;S.playing?stop():play();updateUI();S.dirty=true};
@@ -407,6 +439,7 @@ function big(play){const el=$('big');el.innerHTML='<svg viewBox="0 0 24 24">'+(p
 let pd=null;$('main').addEventListener('pointerdown',e=>{pd={x:e.clientX,y:e.clientY,t:performance.now()}},{passive:true});
 $('main').addEventListener('click',e=>{
  if(e.target.closest('button,a,input,#chk,#split')||performance.now()-(S.dragAt||0)<500)return;
+ if(S.song&&S.song.kind==='map'&&KB&&e.clientY-cv.getBoundingClientRect().top>=KB.ky)return; // playing the key map
  if(pd&&(Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>12||performance.now()-pd.t>700))return;
  const hit=!S.playing&&!AS.on&&noteHit(e);if(hit){clearTimeout(tapT);lastTap=0;seek(hit);bump();return}
  const now=performance.now(),dbl=now-lastTap<320&&Math.abs(e.clientX-lastX)<80;lastTap=now;lastX=e.clientX;
@@ -425,8 +458,9 @@ addEventListener('keydown',e=>{
  if(k==='?'){kh.hidden=!kh.hidden;return}
  if(k==='l'||k==='L'){e.preventDefault();lib?$('close').click():$('open').click();return}
  if(lib)return;
+ if(e.repeat&&!/^(Arrow.*|[-+=])$/.test(k))return;
  const song=S.song,act={
-  ' ':()=>{if(AS.on){$('asr').click()}else $('play').click()},
+  ' ':()=>{if(AS.on){$('asr').click()}else{skipClick=false;$('play').click()}},
   ArrowLeft:()=>{if(!song)return;if(e.shiftKey)seek(song.bars[Math.max(0,barAt(curPos())-(curPos()-song.bars[barAt(curPos())].t>.4?0:1))].t);else seek(curPos()-10*S.rate)},
   ArrowRight:()=>{if(!song)return;if(e.shiftKey)seek(song.bars[Math.min(song.bars.length-1,barAt(curPos())+1)].t);else seek(curPos()+10*S.rate)},
   o:()=>{if(B.classList.contains('opts')){B.classList.remove('opts');bump()}else $('more').click()},
@@ -625,10 +659,10 @@ function showPracticeMenu(){
 function relKey(k){const t=(k.t+(k.mode?3:9))%12,mode=1-k.mode;return{t,mode,f:k.f,nm:k.nm,w:k.w,name:k.nm(t)+(mode?' minor':' major')}}
 function startPractice(w){
  const p=ensurePractice();if(!p)return;
- if(w==='back'){stop();osmd=p.osmd;setSong(p.song);setMode(p.mode);PR=null;B.classList.remove('opts');showPracticeMenu();return}
+ if(w==='back'){stop();osmd=p.osmd;setSong(p.song);seek(p.pos||0);setMode(p.mode);PR=null;B.classList.remove('opts');showPracticeMenu();return}
 
  if(w==='rel'){p.key=relKey(p.key);p.chords=chordsOf(p.song,p.key);showPracticeMenu();return}
- stop();
+ stop();if(S.song===p.song){p.pos=S.pos;p.mode=$('main').dataset.mode}
  let sp;
  if(w==='r'||w==='l'||w==='b')sp=buildScale(p.key,w);
  else if(w==='c')sp=buildChords(p.key,p.chords,false);
@@ -644,7 +678,8 @@ function startPractice(w){
 
 /* ---------- start ---------- */
 fit();requestAnimationFrame(frame);
-const saveWhere=()=>{try{if(S.src&&S.song)sessionStorage.setItem('pr-last',JSON.stringify({src:S.src,pos:S.playing?curPos():S.pos}))}catch(e){}};
+let started=false; // until the first piece is up, a reload should still land on the library
+const saveWhere=()=>{try{if(S.src&&S.song)sessionStorage.setItem('pr-last',JSON.stringify({src:S.src,pos:PR&&S.song!==PR.song?PR.pos:curPos(),lib:!started||$('find').classList.contains('on')}))}catch(e){}};
 addEventListener('pagehide',saveWhere);document.addEventListener('visibilitychange',()=>{if(document.hidden){saveWhere();if(S.playing){stop();updateUI();S.dirty=true;B.classList.remove('idle')}}});
 (async()=>{
  let last=null;try{last=JSON.parse(sessionStorage.getItem('pr-last')||'null')}catch(e){}
@@ -652,13 +687,13 @@ addEventListener('pagehide',saveWhere);document.addEventListener('visibilitychan
   if(last&&last.src){
    if(last.src.cat)await pickCatalog(CATALOG.find(c=>c.id===last.src.cat));
    else{const r=(await Store.list()).find(x=>x.id===last.src.id);if(!r)throw 0;await openRec(r)}
-   if(last.pos>0&&S.song.notes.length)seek(last.pos);
+   if(last.pos>0&&S.song.notes.length)seek(last.pos);if(last.lib)$('open').click();
    return;
   }
  }catch(e){}
  await pickCatalog(CATALOG[0]).catch(e=>alert_('Could not load the first piece.'));
  $('find').classList.add('on');$('notice').innerHTML='';renderFind();
-})().finally(()=>{setTimeout(audio,300);setTimeout(()=>{for(const f of ['lib/pdf.min.js','omr.js','lib/pdf.worker.min.js'])fetch(f).catch(()=>{})},8000)});
+})().finally(()=>{started=true;setTimeout(audio,300);setTimeout(()=>{for(const f of ['lib/pdf.min.js','omr.js','lib/pdf.worker.min.js'])fetch(f).catch(()=>{})},8000)});
 window.__app={S,importFile,loadFromText,setSong,dbg:()=>({fits,W,H,dpr,cw:cv.width,ch:cv.height,t:ctx&&ctx.currentTime,st:ctx&&ctx.state})};
 
 /* ---------- split divider ---------- */

@@ -2,6 +2,29 @@
 
 Newest first. To get an update on your iPhone, close the app and open it again.
 
+## 22 December 2026, batch 9: repeats, ties and a round of fixes
+**Playing**
+- Repeats are now played, including first and second endings. Before, Für Elise ran straight from the first ending into the second. Pieces with repeats are longer as a result. Jumps marked D.C. or D.S. are still not followed.
+- Sound should now play with the iPhone's silent switch on.
+- With a loop on, pressing Play from past the end of the loop starts the loop from its beginning.
+- Your own MusicXML files now follow tempo changes partway through.
+- MIDI files: bar lines now match the file's real speed and time signature, and a file with a track for each hand uses them as right and left.
+
+**Reading PDFs**
+- Bars where two notes sit side by side in a chord are now read correctly.
+- Tied notes are held instead of being struck again.
+- PDFs you already converted are read again by themselves the next time you open them.
+- If a PDF can't be read, there is now a Convert with Claude button with a short how-to.
+
+**Fixes**
+- A file that couldn't be opened used to freeze the app. Now you get a message and your piece carries on.
+- After adding your own file, tapping the piece you had open before now opens it.
+- Opening a MIDI file no longer leaves the last piece's sheet music on screen.
+- Tapping keys on the key map no longer hides the bars.
+- Going back from a practice exercise returns you to where you were in the piece.
+- Auto-scroll stops when you open another piece.
+- Updates arrive complete, never half old and half new.
+
 ## 19 December 2026, batch 8: simpler and quicker
 - The top bar now shows just Library and the title. Notes / Sheet / Both moved into Options.
 - Removed the line of note names above the slider. The keys already show them.

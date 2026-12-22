@@ -188,13 +188,13 @@ body.idle .px{opacity:.55}
   <div id="sortbar"><span id="cnt"></span><label><span id="sortlab"></span><select id="sortsel" aria-label="Sort library"><option value="composer">Composer</option><option value="added">Newest</option><option value="level">Rating</option><option value="title">Title</option></select></label></div>
   <div class="list" id="mine"></div><p class="note" id="lib-warn" hidden>This viewer would not let the page keep files, so nothing here will be remembered.</p>
   <h2>Add your own file</h2>
-  <div><button id="pick" class="solid">Choose a file</button> <p class="note" style="margin-top:10px">MusicXML, MXL, MIDI or PDF. It is saved here on this phone and opens right away. MusicXML gives notes and sheet music, MIDI gives notes only, and a PDF shows as sheet music.</p><input type="file" id="file" hidden></div>
+  <div><button id="pick" class="solid">Choose a file</button> <p class="note" style="margin-top:10px">MusicXML, MXL, MIDI or PDF. It is saved here on this phone and opens right away. MusicXML gives notes and sheet music, MIDI gives notes only, and a PDF from Sibelius is turned into notes (other PDFs show as sheet music).</p><input type="file" id="file" hidden></div>
   <h2>Find free sheet music online</h2>
   <input id="wq" type="search" placeholder="Piece or composer, e.g. Clair de Lune" autocomplete="off" style="width:100%">
   <div class="list" id="web"></div>
   <p class="note">Type a piece and tap a site: it opens that site's search in a new tab, best sources first. Download a MusicXML or MIDI file if one is offered (a PDF works too), then use Choose a file above.</p>
 </div></div>
-<script>if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let done=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||done)return;done=true;const A=window.__app;if(!A||!A.S.playing)location.reload()});addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))}</script><script src="lib/osmd.min.js"></script><script src="app.js"></script>
+<script>if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let done=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||done)return;done=true;const A=window.__app;if(!A||!A.S.playing&&document.getElementById('busy').hidden)location.reload()});addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))}</script><script src="lib/osmd.min.js"></script><script src="app.js"></script>
 <style>
 /* batch 7: snappier, slimmer, reading */
 #fallwrap,#fall,#sheet{transition:none!important}
@@ -222,6 +222,7 @@ body.idle .px{opacity:0!important;pointer-events:none}
 #keys{position:fixed;inset:0;z-index:40;background:#000a;display:grid;place-items:center;padding:20px}#keys[hidden]{display:none}
 #keys>div{background:var(--bg);color:var(--ink);border-radius:18px;padding:18px 22px;max-width:420px;width:100%}
 #keys h3{margin:0 0 10px;font-size:17px}#keys dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0 0 10px;font-size:15px}#keys dt{font-weight:800}#keys dd{margin:0;color:var(--mut)}
+.cl{display:inline-block;margin-top:10px;padding:8px 16px;border-radius:999px;border:1px solid currentColor;color:inherit;font-weight:600;font-size:14px;text-decoration:none}.cl+small{display:block;margin-top:6px;font-size:13px}#osmd:empty{padding:0!important}#chk{padding-right:56px}#chk .cl{margin-top:2px}#chk .cl+small{margin:0}
 </style></body></html>
 <style>
 #sortbar{justify-content:space-between!important;margin:0!important;font-family:Baskerville,"Baskerville Old Face",serif;font-size:15px}

@@ -18,7 +18,7 @@ async function readPage(pdfjs, pg) {
   const mul = (m, n) => [m[0]*n[0]+m[2]*n[1], m[1]*n[0]+m[3]*n[1], m[0]*n[2]+m[2]*n[3], m[1]*n[2]+m[3]*n[3], m[0]*n[4]+m[2]*n[5]+m[4], m[1]*n[4]+m[3]*n[5]+m[5]];
   const ap = (m, x, y) => [m[0]*x+m[2]*y+m[4], m[1]*x+m[3]*y+m[5]];
   let ctm = [1,0,0,1,0,0], stack = [], lw = 1, path = [], cur = null, images = 0;
-  const lines = [], curves = [];
+  const lines = [], curves = [], arcs = [];
   for (let i = 0; i < opl.fnArray.length; i++) {
     const f = opl.fnArray[i], a = opl.argsArray[i];
     if (f === OPS.save) stack.push(ctm.slice());
@@ -33,12 +33,14 @@ async function readPage(pdfjs, pg) {
         else if (o === OPS.lineTo) { if (!cur) { cur = []; path.push(cur); } cur.push([c[ci++], c[ci++]]); }
         else if (o === OPS.rectangle) { const x=c[ci++],y=c[ci++],w=c[ci++],h=c[ci++]; cur = [[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]]; path.push(cur); }
         else if (o === OPS.closePath) {}
-        else { ci += o === OPS.curveTo ? 6 : 4; if (!cur) { cur = []; path.push(cur); } cur.push(null); }
+        else { const k = o === OPS.curveTo ? 6 : 4; ci += k; if (!cur) { cur = []; path.push(cur); } cur.push(null); cur.end = [c[ci - 2], c[ci - 1]]; }
       }
     }
     else if (f === OPS.stroke || f === OPS.closeStroke) {
       for (const sp of path) {
         const p = sp.map(q => q && ap(ctm, q[0], q[1]));
+        // a lone level arc is a tie (slurs join different heights)
+        if (sp.length === 2 && p[0] && !p[1] && sp.end) { const e = ap(ctm, sp.end[0], sp.end[1]); if (Math.abs(e[1] - p[0][1]) < 1.6) arcs.push({ x0: p[0][0], x1: e[0], y: p[0][1] }); }
         for (let k = 0; k + 1 < p.length; k++) {
           if (!p[k] || !p[k+1]) continue;
           lines.push({ x0: Math.min(p[k][0], p[k+1][0]), x1: Math.max(p[k][0], p[k+1][0]), y0: Math.min(p[k][1], p[k+1][1]), y1: Math.max(p[k][1], p[k+1][1]) });
@@ -69,7 +71,7 @@ async function readPage(pdfjs, pg) {
       for (const ch of it.str) chars.push({ g: ch, font: fn, special: /Special/i.test(fn), x0: x, x1: x + (it.width || 0), y0: y - (/Special/i.test(fn) ? 0.328 : 0.373) * size, oy: y, size });
     } else if (it.str.trim()) texts.push({ s: it.str, x, y, size, font: fn });
   }
-  return { w: vp.width, h: vp.height, chars, lines, curves, texts, images };
+  return { w: vp.width, h: vp.height, chars, lines, curves, arcs, texts, images };
 }
 
 /* ---------- 2. rhythm search for messy bars (voices that must tile the bar) ---------- */
@@ -113,7 +115,8 @@ function search(entries, L) {
       if (sub === null) continue;
       const pen = sub[3] + devc + (viol ? 1 : 0) + (((has[0] && tA > 0 && on > tA) || (has[1] && tB > 0 && on > tB)) ? 1 : 0);
       const cand = [sub[0] - gap - viol, sub[1] + pref, [[combo, on]].concat(sub[2]), pen];
-      if (best === null || cand[0] > best[0] || (cand[0] === best[0] && cand[1] > best[1])) best = cand;
+      // fewest corrections first: a solution that needed none is the only kind solve() accepts
+      if (best === null || cand[3] < best[3] || (cand[3] === best[3] && (cand[0] > best[0] || (cand[0] === best[0] && cand[1] > best[1])))) best = cand;
     }
     memo.set(key, best); return best;
   }
@@ -130,7 +133,7 @@ function decode(pages, opts) {
   const measures = [], diag = [];
   let mnum = 0, prevL = opts.L0 || 16;
   const Lcands = opts.Lcands || [24, 16, 12, 8];
-  let sysCount = 0;
+  let sysCount = 0, carry = [];   // carry: heights of notes tied over the line break
   pages.forEach((P, pi) => {
     const chars = P.chars.filter(c => !c.special), spc = P.chars.filter(c => c.special);
     const lines = P.lines;
@@ -146,6 +149,19 @@ function decode(pages, opts) {
       const ya = A.reduce((s, p) => s + p[1], 0) / A.length, yb = B.reduce((s, p) => s + p[1], 0) / B.length;
       return xb === xa ? ya : ya + (yb - ya) * (x - xa) / (xb - xa);
     };
+    const stemOf = (h, mate) => {
+      const cy = h.y0 + 8.5; let stem = null, bestd = 1.3;
+      for (const l of stems) for (const [dir, sx] of [['up', h.x1 - 1.9], ['down', h.x0 + 0.4]]) {
+        const dd = Math.abs(l.x0 - sx);
+        if (dd < bestd && Math.abs((dir === 'up' ? l.y0 : l.y1) - cy) < 2.5) { stem = [dir, l.x0, dir === 'up' ? l.y1 : l.y0]; bestd = dd; }
+      }
+      // inside a chord only the end head touches the stem, the others have it running past them
+      if (!stem && !mate) for (const l of stems) if (l.y0 < cy && cy < l.y1) {
+        if (Math.abs(l.x0 - h.x1 + 1.9) < 1.3) return ['up', l.x0, l.y1];
+        if (Math.abs(l.x0 - h.x0 - 0.4) < 1.3) return ['down', l.x0, l.y0];
+      }
+      return stem;
+    };
     for (let si = 0; si < staves.length; si += 2) {
       const T = staves[si], B = staves[si + 1], top = T[0], bot = B[4];
       const bl = [...new Set(barl.filter(l => Math.abs(l.y0 - bot) < 1.5 && Math.abs(l.y1 - top) < 1.5).map(l => Math.round(l.x0 * 10) / 10))].sort((a, b) => a - b);
@@ -155,6 +171,24 @@ function decode(pages, opts) {
       const rests = chars.filter(h => '‰U'.includes(h.g) && bot - 8 <= h.y0 && h.y0 <= top + 30);
       sysCount++;
       const sysFirst = Math.min(...heads.map(h => h.x0), 9999), sysTime = readTime(chars, T, B, sysFirst);
+      const lineX = xs[xs.length - 1];
+      const height = h => { const cy = h.y0 + 8.5, up = Math.abs(cy - (T[0] + T[4]) / 2) < Math.abs(cy - (B[0] + B[4]) / 2); return cy - (up ? T[4] : B[4]) + (up ? 1000 : 0); };
+      const out = [];
+      for (const a of P.arcs || []) {
+        const near = (h, x, lo, hi) => Math.abs(a.y - h.y0 - 8.5) < 7 && x >= h.x0 + lo && x <= h.x1 + hi;
+        const from = heads.filter(h => near(h, a.x0, 0, 14) && !heads.some(k => k.x0 > h.x1 && k.x0 < a.x0 && Math.abs(k.y0 - h.y0) < 30)), to = heads.filter(h => near(h, a.x1, -9, 0) && h.x0 > a.x0 - 1);
+        const by = (h, k) => Math.abs(a.y - h.y0 - 8.5) - Math.abs(a.y - k.y0 - 8.5);
+        let A = null, B = null;
+        for (const h of from) for (const k of to) if (Math.abs(h.y0 - k.y0) < 0.6 && (!A || by(h, A) < 0)) { A = h; B = k; }
+        if (A) { A.tieOut = B.tieIn = true; continue; }
+        from.sort(by);
+        if (from[0] && a.x1 > lineX - 3) { from[0].tieOut = true; out.push(height(from[0])); }
+        else if (a.x0 < sysFirst && !from.length) {
+          const k = heads.find(h => !h.tieIn && Math.abs(a.y - h.y0 - 8.5) < 14 && a.x1 >= h.x0 - 14 && a.x1 <= h.x1 && carry.some(c => Math.abs(c - height(h)) < 0.6));
+          if (k) k.tieIn = true;
+        }
+      }
+      carry = out;
       for (let mi = 0; mi + 1 < xs.length; mi++) {
         const xa = xs[mi], xb = xs[mi + 1];
         mnum++;
@@ -166,16 +200,12 @@ function decode(pages, opts) {
           const staff = Math.abs(cy - (T[0] + T[4]) / 2) < Math.abs(cy - (B[0] + B[4]) / 2) ? 0 : 1;
           const st = staff === 0 ? T : B;
           const d = (staff === 0 ? 30 : 18) + Math.round((cy - st[4]) / (SP / 2));
-          let stem = null, bestd = 9;
-          for (const l of stems) {
-            for (const [dr_, sx] of [['up', h.x1 - 1.9], ['down', h.x0 + 0.4]]) {
-              const dd = Math.abs(l.x0 - sx);
-              if (dd < 1.3 && dd < bestd) {
-                if (dr_ === 'up' && Math.abs(l.y0 - cy) < 2.5) { stem = ['up', l.x0, l.y1]; bestd = dd; }
-                if (dr_ === 'down' && Math.abs(l.y1 - cy) < 2.5) { stem = ['down', l.x0, l.y0]; bestd = dd; }
-              }
-            }
-          }
+          // a head pushed sideways because it is a step away from its neighbour: same column, and the neighbour's stem if it has none
+          const mate = heads.find(k => k !== h && Math.abs(k.x0 - h.x0) > 5 && Math.abs(k.x0 - h.x0) < 9.5 && Math.abs(Math.abs(k.y0 - h.y0) - SP / 2) < 0.6);
+          const own = stemOf(h, mate), stem = own || (mate && mate.g === h.g ? stemOf(mate, h) : null);
+          const x = mate ? (own && !stemOf(mate, h) ? h.x0 : !own && stem ? mate.x0 : Math.min(h.x0, mate.x0)) : h.x0;
+          // dots line up to the right of the widest head in the column
+          const xr = Math.max(...heads.filter(k => Math.abs(k.x0 - h.x0) < 9.5 && Math.abs(k.y0 - h.y0) < 45).map(k => k.x1));
           const g = h.g; let base, dr;
           if (g === 'w') { base = 16; dr = 'none'; }
           else {
@@ -192,11 +222,11 @@ function decode(pages, opts) {
               base = g === 'œ' ? ({0:4,1:2,2:1,3:1})[Math.min(nb,3)] : 4;
             }
           }
-          const dots = spc.filter(s => s.g === '™' && s.x0 - h.x1 >= 1 && s.x0 - h.x1 <= 4 && (Math.abs(s.y0 - h.y0 - 1.0) < 0.7 || Math.abs(s.y0 - h.y0 - 3.8) < 0.7 || Math.abs(s.y0 - h.y0 + 1.8) < 0.7)).length;
+          const dots = spc.filter(s => s.g === '™' && [h.x1, xr].some(x1 => s.x0 - x1 >= 1 && s.x0 - x1 <= 4) && (Math.abs(s.y0 - h.y0 - 1.0) < 0.7 || Math.abs(s.y0 - h.y0 - 3.8) < 0.7 || Math.abs(s.y0 - h.y0 + 1.8) < 0.7)).length;
           const dur = base * (dots ? 1.5 : 1);
           let alter = null;
           for (const f of accs) if (h.x0 - f.x1 >= -1 && h.x0 - f.x1 <= 4 && Math.abs(f.y0 - cy) <= 2.2) alter = f.g === 'b' ? -1 : f.g === '#' ? 1 : 0;
-          push(staff + ',' + dr, { x: h.x0, dur, d, alter, g, dir: dr });
+          push(staff + ',' + dr, { x, dur, d, alter, g, dir: dr, tieIn: h.tieIn, tieOut: h.tieOut });
         }
         for (const r of rests) {
           if (!(xa < r.x0 && r.x0 < xb)) continue;
@@ -353,6 +383,8 @@ function writeXml(measures, hdr, tempos) {
   const out = ['<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><work><work-title>' + esc(hdr.title || 'Converted score') + '</work-title></work><identification>' + (hdr.composer ? '<creator type="composer">' + esc(hdr.composer) + '</creator>' : '') + '</identification><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">'];
   const uncertain = [];
   const tmap = new Map(tempos.map(t => [t.bar, t.bpm]));
+  // ties whose two notes were written in different voices: MusicXML readers miss those, so the app joins them from this list
+  const held = [], open = {}, SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   let prevL = null; const knownT = {};
   if (hdr.time) knownT[hdr.time[0] * 16 / hdr.time[1]] = hdr.time;
   const interp = (anchors, x, L) => {
@@ -368,7 +400,7 @@ function writeXml(measures, hdr, tempos) {
     const L = m.L, n = m.num, V = {};   // key 'staff|name' -> [[onset,dur,[events]]]
     const keys = Object.keys(m.voices);
     const good = [];
-    for (const k of keys) { if (k.endsWith('|repair')) continue; const seq = m.voices[k]; if (Math.abs(seq.reduce((s, q) => s + q[1], 0) - L) < 0.01 || /\|v[01]$/.test(k)) good.push(k); }
+    for (const k of keys) { if (k.endsWith('|repair')) continue; const seq = m.voices[k]; if ((seq.length && Math.abs(seq[seq.length - 1][0] + seq[seq.length - 1][1] - L) < 0.01) || /\|v[01]$/.test(k)) good.push(k); }
     const gAnch = dedupe([...new Map(good.flatMap(k => m.voices[k].map(([t, d, c]) => [Math.round(c[0].x * 10) / 10, t])).map(p => [p.join(), p])).values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
     let touched = false;
     for (const k of keys) {
@@ -415,7 +447,7 @@ function writeXml(measures, hdr, tempos) {
       if (e.d == null) continue;
       const letter = LET[e.d % 7], key = k[0] + ':' + e.d;
       if (e.alter != null) st[key] = e.alter;
-      e.pitch = [letter, Math.floor(e.d / 7), key in st ? st[key] : (keyAlt[letter] || 0)];
+      e.pitch = [letter, Math.floor(e.d / 7), key in st ? st[key] : (keyAlt[letter] || 0), e];
     }
     out.push('<measure number="' + n + '">');
     if (prevL !== L) {
@@ -432,6 +464,12 @@ function writeXml(measures, hdr, tempos) {
     const vnum = {}, cnt = [1, 5];
     const rank = { up: 0, all: 0, none: 1, down: 2 };
     Object.keys(V).sort((a, b) => (+a[0]) - (+b[0]) || (rank[a.slice(2)] ?? 3) - (rank[b.slice(2)] ?? 3)).forEach(k => { vnum[k] = cnt[+k[0]]++; });
+    for (const [t, k, col] of all) for (const e of col) {
+      if (e.d == null) continue;
+      const key = k[0] + e.pitch.slice(0, 3).join(), v = vnum[k];
+      if (e.tieIn && open[key] && open[key] !== v) held.push([n - 1, Math.round(t), 12 * (e.pitch[1] + 1) + SEMI[e.pitch[0]] + e.pitch[2]]);
+      delete open[key]; if (e.tieOut) open[key] = v;
+    }
     let first = true;
     for (const k of Object.keys(V).sort((a, b) => vnum[a] - vnum[b])) {
       if (!first) out.push('<backup><duration>' + L + '</duration></backup>');
@@ -444,9 +482,9 @@ function writeXml(measures, hdr, tempos) {
         if (t < pos) continue;
         const dd = lowvalid(Math.min(d, L - t)), [ty, dt] = TY[dd];
         const ps = col.filter(e => e.d != null).map(e => e.pitch);
-        const uniq = [...new Map(ps.map(p => [p.join(), p])).values()].sort((a, b) => (a[1] * 7 + LET.indexOf(a[0])) - (b[1] * 7 + LET.indexOf(b[0])));
+        const uniq = [...new Map(ps.map(p => [p.slice(0, 3).join(), p])).values()].sort((a, b) => (a[1] * 7 + LET.indexOf(a[0])) - (b[1] * 7 + LET.indexOf(b[0])));
         if (!uniq.length) { rest(dd); pos = t + dd; continue; }
-        uniq.forEach(([l, o, a], i) => out.push('<note>' + (i ? '<chord/>' : '') + '<pitch><step>' + l + '</step>' + (a ? '<alter>' + a + '</alter>' : '') + '<octave>' + o + '</octave></pitch><duration>' + dd + '</duration><voice>' + vn + '</voice><type>' + ty + '</type>' + (dt ? '<dot/>' : '') + '<staff>' + sg + '</staff></note>'));
+        uniq.forEach(([l, o, a, e], i) => out.push('<note>' + (i ? '<chord/>' : '') + '<pitch><step>' + l + '</step>' + (a ? '<alter>' + a + '</alter>' : '') + '<octave>' + o + '</octave></pitch><duration>' + dd + '</duration>' + (e.tieIn ? '<tie type="stop"/>' : '') + (e.tieOut ? '<tie type="start"/>' : '') + '<voice>' + vn + '</voice><type>' + ty + '</type>' + (dt ? '<dot/>' : '') + '<staff>' + sg + '</staff>' + (e.tieIn || e.tieOut ? '<notations>' + (e.tieIn ? '<tied type="stop"/>' : '') + (e.tieOut ? '<tied type="start"/>' : '') + '</notations>' : '') + '</note>'));
         pos = t + dd;
       }
       if (pos < L) rest(L - pos);
@@ -454,7 +492,7 @@ function writeXml(measures, hdr, tempos) {
     out.push('</measure>');
   }
   out.push('</part></score-partwise>');
-  return { xml: out.join(''), uncertain };
+  return { xml: out.join(''), uncertain, held };
 }
 
 /* ---------- 6. public entry ---------- */
@@ -480,9 +518,9 @@ async function convertPdf(pdfjs, doc, onProgress) {
   const tempos = readTempos(pages, measures);
   const r = writeXml(measures, hdr, tempos);
   const notes = (r.xml.match(/<note>(?!<rest)/g) || []).length;
-  return { xml: r.xml, uncertain: r.uncertain, bars: measures.length, notes, title: hdr.title, composer: hdr.composer, fifths: hdr.fifths, time: hdr.time, tempos, pages: pages.length };
+  return { xml: r.xml, uncertain: r.uncertain, held: r.held, bars: measures.length, notes, title: hdr.title, composer: hdr.composer, fifths: hdr.fifths, time: hdr.time, tempos, pages: pages.length };
 }
 
-const OMR = { convertPdf, readPage, decode, readHeader, readTempos, writeXml };
+const OMR = { version: 2, convertPdf, readPage, decode, readHeader, readTempos, writeXml };
 if (typeof module !== 'undefined' && module.exports) module.exports = OMR; else root.OMR = OMR;
 })(typeof window !== 'undefined' ? window : globalThis);
