@@ -2,6 +2,12 @@
 
 Newest first. To get an update on your iPhone, close the app and open it again.
 
+## 23 December 2026, batch 11: works offline
+- The whole app is now saved on your device: piano sounds, starter pieces and the PDF reader (about 5 MB). It works with no signal, including pieces you haven't opened yet.
+- Searching for new sheet music and Convert with Claude still need the internet.
+- An update is downloaded completely before it replaces the old version, so a weak signal can't leave you with nothing.
+- Options shows "Saved on this device, works offline" at the bottom when it's ready.
+
 ## 23 December 2026, batch 10: tapping no longer plays or pauses
 - Tapping the screen no longer plays or pauses, and the big play / pause icon is gone. Use the Play button, or Space on a laptop.
 - A single tap now only hides or shows the bars, whether the piece is playing or paused.
