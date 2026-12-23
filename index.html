@@ -144,7 +144,7 @@ body.idle .px{opacity:.55}
 <div class="top" id="top">
   <button id="open" aria-label="Open library">Library</button>
   <h1 id="title">Piano roll<small id="sub">Choose a piece</small></h1>
-  <span class="tsp" aria-hidden="true"></span>
+  <span class="tsp"><svg id="saved" viewBox="0 0 24 24" role="img" aria-label="Saved for offline use" hidden><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
 </div>
 
 <section id="hud"><i class="hgrab"></i>
@@ -157,7 +157,7 @@ body.idle .px{opacity:.55}
   </div>
 </section>
 
-<div id="toast"></div><div id="keys" hidden><div><h3>Keyboard shortcuts</h3><dl>
+<div id="toast"></div><div id="wait" role="img" aria-label="Loading the piano sounds" hidden><i style="--i:0"><u></u></i><i style="--i:1"><u></u></i><i style="--i:2"></i><i style="--i:3"><u></u></i><i style="--i:4"><u></u></i><i style="--i:5"><u></u></i><i style="--i:6"></i><i style="--i:7"></i></div><div id="keys" hidden><div><h3>Keyboard shortcuts</h3><dl>
 <dt>Space</dt><dd>Play / pause</dd><dt>← →</dt><dd>Back / forward 10 s</dd><dt>Shift ← →</dt><dd>Previous / next bar</dd>
 <dt>O</dt><dd>Options</dd><dt>L</dt><dd>Library</dd><dt>N S B</dt><dd>Notes / Sheet / Both</dd><dt>A</dt><dd>Auto-scroll</dd>
 <dt>− +</dt><dd>Slower / faster</dd><dt>H</dt><dd>Hide or show the bars</dd><dt>Esc</dt><dd>Close</dd><dt>?</dt><dd>This list</dd></dl><p class="note">Tap anywhere to close</p></div></div><div id="asp" hidden><button id="asr" aria-label="Pause scrolling"></button><button id="as-" aria-label="Slower">−</button><b id="asv">1×</b><button id="as+" aria-label="Faster">+</button><button id="asx" aria-label="Stop auto-scroll">×</button></div><div id="busy" hidden><span id="busyt"></span><i><u id="busyb"></u></i></div><div id="note2"></div>
@@ -210,8 +210,13 @@ body.idle .px{opacity:0!important;pointer-events:none}
 #asp{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));z-index:7;display:flex;align-items:center;gap:2px;background:#000c;color:#fff;border-radius:999px;padding:3px;backdrop-filter:blur(6px)}
 #asp[hidden]{display:none}#asp button{min-height:40px;min-width:40px;padding:0 10px;font-size:20px;color:#fff}#asp b{min-width:3ch;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
 #asp svg{width:18px;height:18px;fill:currentColor;display:block}
+/* a scale up and down while the piano sounds load: 14 steps of .16s */
+#wait{position:fixed;left:50%;top:28%;z-index:7;transform:translate(-50%,-50%);display:flex;gap:2px;padding:12px;border-radius:14px;background:#000c;pointer-events:none;animation:show .2s .15s both}#wait[hidden]{display:none}
+#wait i{position:relative;width:24px;height:84px;border-radius:0 0 4px 4px;background:#f2f2ee;overflow:visible}#wait u{position:absolute;z-index:1;left:17px;top:0;width:16px;height:52px;border-radius:0 0 3px 3px;background:#16171b}
+#wait i::before,#wait i::after{content:"";position:absolute;inset:0;border-radius:inherit;background:#ff6a3d;opacity:0;animation:lit 2.24s calc(var(--i)*.16s) infinite}#wait i::after{animation-delay:calc((14 - var(--i))*.16s)}
+@keyframes lit{0%,7%{opacity:1}14%,100%{opacity:0}}@keyframes show{from{opacity:0}}
 /* batch 8 */
-.tsp{width:84px;flex:none}.top>#open{width:84px;justify-content:flex-start}
+.tsp{width:84px;flex:none;display:flex;justify-content:flex-end;padding-right:8px}#saved{width:20px;height:20px;fill:none;stroke:#3ecf6b;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}#saved[hidden]{display:none}.top>#open{width:84px;justify-content:flex-start}
 #main:not([data-mode=both]) .px{left:auto;right:10px;top:calc(max(0px,env(safe-area-inset-top)) + 64px)}
 #main[data-mode=sheet] .pxw .px{top:calc(max(0px,env(safe-area-inset-top)) + 64px)}
 @media(min-width:1000px),(orientation:landscape) and (max-height:600px){#main:not([data-mode=both]) .px,#main[data-mode=sheet] .pxw .px{top:52px}}

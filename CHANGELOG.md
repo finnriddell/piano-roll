@@ -2,6 +2,12 @@
 
 Newest first. To get an update on your iPhone, close the app and open it again.
 
+## 23 December 2026, batch 12: downloaded tick and a piano scale while loading
+- Play now waits for the piano sounds, so a piece never starts silently. While it waits, a small keyboard plays a scale up and down, then the piece starts by itself. Press the button again to cancel.
+- It only waits for the sounds that piece uses, so it starts sooner on slow data.
+- If the sounds can't load, the app says so, and pressing Play tries again.
+- A small green tick at the top right shows when the app is saved on your device and works offline.
+
 ## 23 December 2026, batch 11: works offline
 - The whole app is now saved on your device: piano sounds, starter pieces and the PDF reader (about 5 MB). It works with no signal, including pieces you haven't opened yet.
 - Searching for new sheet music and Convert with Claude still need the internet.
