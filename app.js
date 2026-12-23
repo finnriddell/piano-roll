@@ -31,8 +31,8 @@ function audio(){
  SAMP.forEach(async s=>{try{const r=await fetch('s/'+s.n+'.mp3');const ab=await r.arrayBuffer();s.buf=await new Promise((ok,no)=>ctx.decodeAudioData(ab,ok,no))}catch(e){}
   n++;ready=n;status();});
 }
-function status(){const st=$('status');const loaded=SAMP.filter(s=>s.buf).length;st.textContent=ready>=SAMP.length?(loaded?(navigator.serviceWorker&&navigator.serviceWorker.controller?'Saved on this device, works offline.':''):'Piano sound could not load.'):'Loading piano sound '+ready+' of '+SAMP.length;}
-if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('controllerchange',status);
+function status(){const st=$('status'),off=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);$('saved').toggleAttribute('hidden',!off);const loaded=SAMP.filter(s=>s.buf).length;st.textContent=ready>=SAMP.length?(loaded?(off?'Saved on this device, works offline.':''):'Piano sound could not load.'):'Loading piano sound '+ready+' of '+SAMP.length;}
+if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('controllerchange',status);status();
 function nearest(m){let b=null,d=99;for(const s of SAMP){if(!s.buf)continue;const x=Math.abs(s.m-m);if(x<d){d=x;b=s}}return b}
 function playNote(m,when,dur,vel){
  const s=nearest(m);if(!s)return;

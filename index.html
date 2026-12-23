@@ -144,7 +144,7 @@ body.idle .px{opacity:.55}
 <div class="top" id="top">
   <button id="open" aria-label="Open library">Library</button>
   <h1 id="title">Piano roll<small id="sub">Choose a piece</small></h1>
-  <span class="tsp" aria-hidden="true"></span>
+  <span class="tsp"><svg id="saved" viewBox="0 0 24 24" role="img" aria-label="Saved for offline use" hidden><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
 </div>
 
 <section id="hud"><i class="hgrab"></i>
@@ -211,7 +211,7 @@ body.idle .px{opacity:0!important;pointer-events:none}
 #asp[hidden]{display:none}#asp button{min-height:40px;min-width:40px;padding:0 10px;font-size:20px;color:#fff}#asp b{min-width:3ch;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
 #asp svg{width:18px;height:18px;fill:currentColor;display:block}
 /* batch 8 */
-.tsp{width:84px;flex:none}.top>#open{width:84px;justify-content:flex-start}
+.tsp{width:84px;flex:none;display:flex;justify-content:flex-end;padding-right:8px}#saved{width:20px;height:20px;fill:none;stroke:#3ecf6b;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}#saved[hidden]{display:none}.top>#open{width:84px;justify-content:flex-start}
 #main:not([data-mode=both]) .px{left:auto;right:10px;top:calc(max(0px,env(safe-area-inset-top)) + 64px)}
 #main[data-mode=sheet] .pxw .px{top:calc(max(0px,env(safe-area-inset-top)) + 64px)}
 @media(min-width:1000px),(orientation:landscape) and (max-height:600px){#main:not([data-mode=both]) .px,#main[data-mode=sheet] .pxw .px{top:52px}}

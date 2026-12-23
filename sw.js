@@ -1,6 +1,6 @@
 // Works offline: everything the app needs is saved up front. A new version (raise V) is saved completely before it
 // replaces the old one, so a failed update leaves the old one working. Add new files to FILES.
-const V='pr-v18';
+const V='pr-v19';
 const FILES=['./','index.html','app.js','omr.js','manifest.webmanifest','apple-touch-icon.png','icon-192.png','icon-512.png','icon-maskable.png',
  ...['osmd.min.js','pdf.min.js','pdf.worker.min.js','font.woff2','font-ext.woff2'].map(f=>'lib/'+f),
  ...['ode-to-joy','minuet-in-g','fur-elise','gymnopedie-1','clementi-sonatina-36-1','bach-prelude-c'].map(f=>'scores/'+f+'.musicxml'),
