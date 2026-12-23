@@ -27,13 +27,21 @@ function audio(){
  const AC=window.AudioContext||window.webkitAudioContext;ctx=new AC();
  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){} // sound even with the iPhone silent switch on
  master=ctx.createGain();master.gain.value=.8;const comp=ctx.createDynamicsCompressor();master.connect(comp);comp.connect(ctx.destination);
- let n=0;
- SAMP.forEach(async s=>{try{const r=await fetch('s/'+s.n+'.mp3');const ab=await r.arrayBuffer();s.buf=await new Promise((ok,no)=>ctx.decodeAudioData(ab,ok,no))}catch(e){}
-  n++;ready=n;status();});
+ load();
 }
+let loading=false,waiting=false; // waiting: Play was pressed before the sounds this piece needs were in
+function load(){
+ const todo=SAMP.filter(s=>!s.buf);if(loading||!todo.length)return;
+ loading=true;ready=SAMP.length-todo.length;
+ Promise.all(todo.map(async s=>{s.bad=false;try{const r=await fetch('s/'+s.n+'.mp3');const ab=await r.arrayBuffer();s.buf=await new Promise((ok,no)=>ctx.decodeAudioData(ab,ok,no))}catch(e){s.bad=true}
+  ready++;status();if(waiting&&soundsIn())play()})).then(()=>{loading=false});
+}
+function soundsIn(){return S.song.notes.every(n=>{const s=closest(n.m,SAMP);return s.buf||s.bad})}
+function wait(on){waiting=on;$('wait').hidden=!on;setIcon()}
 function status(){const st=$('status'),off=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);$('saved').toggleAttribute('hidden',!off);const loaded=SAMP.filter(s=>s.buf).length;st.textContent=ready>=SAMP.length?(loaded?(off?'Saved on this device, works offline.':''):'Piano sound could not load.'):'Loading piano sound '+ready+' of '+SAMP.length;}
 if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('controllerchange',status);status();
-function nearest(m){let b=null,d=99;for(const s of SAMP){if(!s.buf)continue;const x=Math.abs(s.m-m);if(x<d){d=x;b=s}}return b}
+const nearest=m=>closest(m,SAMP.filter(s=>s.buf));
+function closest(m,l){let b=null,d=99;for(const s of l){const x=Math.abs(s.m-m);if(x<d){d=x;b=s}}return b}
 function playNote(m,when,dur,vel){
  const s=nearest(m);if(!s)return;
  const src=ctx.createBufferSource();src.buffer=s.buf;src.playbackRate.value=2**((m-s.m)/12);
@@ -276,12 +284,15 @@ function parseMidi(buf,name){
 function play(){
  audio();if(ctx.state!=='running')ctx.resume();
  if(!S.song||!S.song.notes.length)return;
+ if(!waiting)load(); // tries again anything that failed before
+ if(!soundsIn()){wait(true);return}
+ wait(false);if(!nearest(60)){toast2('The piano sounds could not load. Check your connection and press Play again.');return}
  if(S.pos>=S.song.end-.05)S.pos=0;S.pos=inLoop(S.pos);
  if(AS.on)asStop();S.playing=true;S.prev=null;S.startPos=S.pos;S.startCtx=ctx.currentTime+.05;S.next=lb(S.song.notes,S.pos-1e-6);held();
  clearInterval(tick);tick=setInterval(sched,25);setIcon();
 }
 function held(){const p=S.startPos;for(const n of S.song.notes){if(n.t>=p)break;if(n.t+n.d>p+.03&&S.hands[n.h])playNote(n.m,S.startCtx,(n.t+n.d-p)/S.rate,.55)}}
-function stop(){if(S.playing){S.pos=curPos()}S.playing=false;clearInterval(tick);if(ctx)silence();setIcon()}
+function stop(){if(waiting)wait(false);if(S.playing){S.pos=curPos()}S.playing=false;clearInterval(tick);if(ctx)silence();setIcon()}
 function seek(p){
  p=Math.max(0,Math.min(S.song.end,p));if(S.playing)p=inLoop(p);S.pos=p;
  if(S.playing){silence();S.prev=null;S.startPos=p;S.startCtx=ctx.currentTime+.03;S.next=lb(S.song.notes,p-1e-6);if(!scrubbing)held()}
@@ -389,7 +400,7 @@ function frame(now){const dt=Math.min(.1,Math.max(0,(now-lastF)/1000));lastF=now
 }
 
 /* ---------- ui ---------- */
-function setIcon(){if(!S.playing&&typeof B!=='undefined')B.classList.remove('idle');$('ic').innerHTML=S.playing?'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>';$('play').setAttribute('aria-label',S.playing?'Pause':'Play')}
+function setIcon(){if(!S.playing&&typeof B!=='undefined')B.classList.remove('idle');$('ic').innerHTML=S.playing||waiting?'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>';$('play').setAttribute('aria-label',waiting?'Cancel':S.playing?'Pause':'Play')}
 let lastBar=-1,scrubbing=false;
 const setT=(id,v,h)=>{const e=$(id);if(e._v!==v){e._v=v;if(h)e.innerHTML=v;else e.textContent=v}};
 function updateUI(light){
@@ -404,7 +415,7 @@ function updateUI(light){
 function loopSet(a,b){const n=S.song.bars.length-1;a=Math.max(0,Math.min(n,a));b=Math.max(a,Math.min(n,b));S.loop.a=a;S.loop.b=b;if(S.playing&&inLoop(curPos())!==curPos())seek(curPos());updateUI();S.dirty=true}
 let skipClick=false;
 $('play').addEventListener('pointerdown',()=>{skipClick=false;if(S.playing&&S.song){skipClick=true;stop();updateUI();S.dirty=true;setTimeout(()=>bump(true),0)}});
-$('play').onclick=()=>{if(skipClick){skipClick=false;return}if(!S.song)return;S.playing?stop():play();updateUI();S.dirty=true};
+$('play').onclick=()=>{if(skipClick){skipClick=false;return}if(!S.song)return;S.playing||waiting?stop():play();updateUI();S.dirty=true};
 $('next').onclick=()=>{if(!S.song)return;const b=barAt(curPos()),bs=S.song.bars;if(b+1<bs.length)seek(bs[b+1].t)};
 $('prev').onclick=()=>{if(!S.song)return;const b=barAt(S.pos),cur=S.song.bars[b].t;seek(S.pos-cur>.4?cur:S.song.bars[Math.max(0,b-1)].t)};
 ['pointerdown','touchstart'].forEach(ev=>$('scrub').addEventListener(ev,()=>{scrubbing=true},{passive:true}));['pointerup','pointercancel','touchend','touchcancel'].forEach(ev=>addEventListener(ev,()=>{if(scrubbing){scrubbing=false;if(S.playing)seek(curPos())}},{passive:true}));
@@ -479,7 +490,7 @@ let sw0=$('sheet').clientWidth;new ResizeObserver(()=>{clearTimeout(rz);rz=setTi
 /* ---------- auto-scroll (read without playing) ---------- */
 const AS={on:false,run:false,v:+localStorage.getItem('pr-as')||24,y:null,last:0};
 function asUI(){$('asp').hidden=!AS.on;$('asr').innerHTML='<svg viewBox="0 0 24 24">'+(AS.run?ICZ:ICP)+'</svg>';$('asr').setAttribute('aria-label',AS.run?'Pause scrolling':'Scroll');$('asv').textContent=(AS.v/24).toFixed(1).replace(/\.0$/,'')+'×'}
-function asStart(){if(S.playing)stop();if($('main').dataset.mode==='fall')setMode('sheet');AS.on=true;AS.run=true;AS.y=null;B.classList.remove('opts');asUI();B.classList.add('idle')}
+function asStart(){stop();if($('main').dataset.mode==='fall')setMode('sheet');AS.on=true;AS.run=true;AS.y=null;B.classList.remove('opts');asUI();B.classList.add('idle')}
 function asStop(){AS.on=false;AS.run=false;asUI();B.classList.remove('idle')}
 function asStep(dt){const sh=$('sheet'),line=sh.classList.contains('line'),cur=line?sh.scrollLeft:sh.scrollTop;
  if(AS.y==null||Math.abs(cur-AS.last)>3)AS.y=cur;AS.y+=AS.v*dt;
@@ -679,7 +690,7 @@ function startPractice(w){
 fit();requestAnimationFrame(frame);
 let started=false; // until the first piece is up, a reload should still land on the library
 const saveWhere=()=>{try{if(S.src&&S.song)sessionStorage.setItem('pr-last',JSON.stringify({src:S.src,pos:PR&&S.song!==PR.song?PR.pos:curPos(),lib:!started||$('find').classList.contains('on')}))}catch(e){}};
-addEventListener('pagehide',saveWhere);document.addEventListener('visibilitychange',()=>{if(document.hidden){saveWhere();if(S.playing){stop();updateUI();S.dirty=true;B.classList.remove('idle')}}});
+addEventListener('pagehide',saveWhere);document.addEventListener('visibilitychange',()=>{if(document.hidden){saveWhere();if(S.playing||waiting){stop();updateUI();S.dirty=true;B.classList.remove('idle')}}});
 (async()=>{
  let last=null;try{last=JSON.parse(sessionStorage.getItem('pr-last')||'null')}catch(e){}
  try{
