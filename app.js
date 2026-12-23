@@ -11,9 +11,9 @@ const CATALOG=[
 ];
 const SRC=[
  ['IMSLP','Largest public-domain library. PDF, sometimes MIDI or MusicXML',q=>'https://imslp.org/index.php?title=Special%3ASearch&search='+q],
- ['Mutopia Project','Free scores, each with PDF and MIDI',q=>'https://www.mutopiaproject.org/cgibin/make-table.cgi?searchingfor='+q],
+ ['Mutopia','Free scores, each with PDF and MIDI',q=>'https://www.mutopiaproject.org/cgibin/make-table.cgi?searchingfor='+q],
  ['MuseScore','Community scores. MusicXML and MIDI downloads',q=>'https://musescore.com/sheetmusic?text='+q],
- ['Web search for PDFs','Free piano PDFs from anywhere',q=>'https://www.google.com/search?q='+q+'+free+piano+sheet+music+pdf']
+ ['Google','Free piano PDFs from anywhere',q=>'https://www.google.com/search?q='+q+'+free+piano+sheet+music+pdf']
 ];
 
 /* ---------- state ---------- */
@@ -526,7 +526,6 @@ async function renderFind(){
  $('mine').querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{const id=b.dataset.rate,n=+b.dataset.n,cur=RT[id]||0;RT[id]=cur===n?0:n;try{localStorage.setItem('pr-rate',JSON.stringify(RT))}catch(e){}renderFind()});
  $('mine').querySelectorAll('[data-more]').forEach(b=>b.onclick=()=>b.closest('.item').classList.toggle('x'));
  $('mine').querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>pickCatalog(CATALOG.find(c=>c.id===b.dataset.cat)).catch(e=>alert_('Could not load that piece.')));
- const wq=encodeURIComponent($('wq').value.trim());$('web').innerHTML=!wq?'':SRC.map(s=>`<a class="item" target="_blank" rel="noopener" href="${esc(s[2](wq))}"><span><b>${esc(s[0])}</b><small>${esc(s[1])}</small></span><span class="tag">Open</span></a>`).join('');
  $('mine').querySelectorAll('.open[data-id]').forEach(b=>b.onclick=async()=>{try{if(S.src&&S.src.id===b.dataset.id&&S.song&&S.song.kind!=='practice'&&S.song.kind!=='map'){$('find').classList.remove('on');bump();return}const r=(await Store.list()).find(x=>x.id===b.dataset.id);opening(r.title);try{await openRec(r)}finally{opened()}$('find').classList.remove('on');bump()}catch(e){alert_('Could not open that file.')}});
  $('mine').querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap to confirm';b.classList.add('danger');setTimeout(()=>{b.dataset.armed='';b.textContent='Delete';b.classList.remove('danger')},3000);return}await Store.del(b.dataset.rm);renderFind()});
  $('mine').querySelectorAll('[data-dl]').forEach(b=>b.onclick=async()=>{const r=(await Store.list()).find(x=>x.id===b.dataset.dl);const url=URL.createObjectURL(new Blob([r.buf]));const a=document.createElement('a');a.href=url;a.download=r.fname||r.title;document.body.appendChild(a);a.click();a.remove();toast2('If nothing downloaded, this viewer blocks downloads')});
@@ -536,7 +535,13 @@ $('open').onclick=()=>{$('find').classList.add('on');$('notice').innerHTML='';re
 Store.list().catch(()=>{$('lib-warn').hidden=false});
 $('close').onclick=()=>{$('find').classList.remove('on');bump()};
 $('sortsel').onchange=e=>{localStorage.setItem('pr-sort',e.target.value);renderFind()};
-$('wq').oninput=renderFind;$('wq').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+function renderWeb(){
+ const q=$('wq').value.trim(),u=encodeURIComponent(q);
+ $('web').innerHTML=!q?'':SRC.map(s=>`<a class="item" target="_blank" rel="noopener" href="${esc(s[2](u))}"><span><b>Search ${s[0]} for “${esc(q)}”</b><small>${s[1]}</small></span><span class="tag">Open</span></a>`).join('');
+}
+$('wq').oninput=renderWeb;
+$('wgo').onclick=()=>{renderWeb();if(!$('wq').value.trim()){$('wq').focus();return}$('wq').blur();setTimeout(()=>$('wh').scrollIntoView({behavior:'smooth'}),300)}; // after the keyboard has gone
+$('wq').onkeydown=e=>{if(e.key==='Enter')$('wgo').click()};
 $('q').oninput=()=>{$('notice').innerHTML='';renderFind()};
 $('pick').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];if(f)importFile(f);e.target.value=''};
@@ -702,8 +707,8 @@ addEventListener('pagehide',saveWhere);document.addEventListener('visibilitychan
   }
  }catch(e){}
  await pickCatalog(CATALOG[0]).catch(e=>alert_('Could not load the first piece.'));
- $('find').classList.add('on');$('notice').innerHTML='';renderFind();
-})().finally(()=>{started=true;setTimeout(audio,300);});
+ $('find').classList.add('on');$('notice').innerHTML='';await renderFind();
+})().finally(()=>{started=true;const s=$('splash');if(s){s.classList.add('off');setTimeout(()=>s.remove(),200)}setTimeout(audio,300);});
 window.__app={S,importFile,loadFromText,setSong,dbg:()=>({fits,W,H,dpr,cw:cv.width,ch:cv.height,t:ctx&&ctx.currentTime,st:ctx&&ctx.state})};
 
 /* ---------- split divider ---------- */

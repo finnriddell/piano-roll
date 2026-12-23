@@ -2,6 +2,10 @@
 
 Newest first. To get an update on your iPhone, close the app and open it again.
 
+## 23 December 2026, batch 13: opening animation and sheet music search
+- When you open the app fresh, its icon appears with the notes falling while everything gets ready, then the library opens. It goes as soon as the app is ready. Coming back to the app skips it.
+- Finding free sheet music online now has a Search button, and Search on the keyboard does the same. It closes the keyboard and brings up clear choices, such as Search IMSLP for "Chopin".
+
 ## 23 December 2026, batch 12: downloaded tick and a piano scale while loading
 - Play now waits for the piano sounds, so a piece never starts silently. While it waits, a small keyboard plays a scale up and down, then the piece starts by itself. Press the button again to cancel.
 - It only waits for the sounds that piece uses, so it starts sooner on slow data.

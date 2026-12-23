@@ -97,12 +97,12 @@ body.opts #opts{transform:none}body.opts #scrim{opacity:1;pointer-events:auto}
 #find.on{opacity:1;pointer-events:auto;transform:none}
 #find .in{max-width:640px;margin:0 auto;display:grid;gap:10px;padding-bottom:80px}
 #find h2{margin:8px 0 0;font-size:14px;font-weight:600;color:var(--mut)}
-#q{width:100%;min-height:52px;border:0;background:var(--chip);border-radius:999px;padding:0 20px;font-size:16px}
+#q,#wq{width:100%;min-height:52px;border:0;background:var(--chip);border-radius:999px;padding:0 20px;font-size:16px}
 #find .list{display:grid;border-top:1px solid var(--line)}
 .item{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);text-align:left;border-radius:0;min-height:60px;width:100%;font-weight:400}
 .item b{display:block;font-weight:600}.item small,.note{color:var(--mut);font-size:14px}
 a.item{color:inherit;text-decoration:none}
-.stars{display:flex;flex:none}.stars button{min-width:24px;min-height:44px;padding:0;background:none;font-size:15px;color:var(--line);border-radius:0}.stars button.on{color:var(--ink)}.item{flex-wrap:wrap}.gh{font-family:Baskerville,"Baskerville Old Face",serif;font-size:16px;margin:14px 0 0;padding:6px 0;font-size:13px;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line)}#sortbar,#sortbar select{font-family:Baskerville,"Baskerville Old Face",serif}#sortbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:6px 0 0;font-size:14px;color:var(--mut)}#sortbar select{appearance:none;-webkit-appearance:none;background:none;border:0;border-radius:0;color:var(--ink);font:inherit;font-weight:600;min-height:44px;padding:0 18px 0 2px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 4px center}.tag{font-size:13px;color:var(--mut);white-space:nowrap}
+.stars{display:flex;flex:none}.stars button{min-width:24px;min-height:44px;padding:0;background:none;font-size:15px;color:var(--line);border-radius:0}.stars button.on{color:var(--ink)}.item{flex-wrap:wrap}.gh{font-family:Baskerville,"Baskerville Old Face",serif;font-size:16px;margin:14px 0 0;padding:6px 0;font-size:13px;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line)}#sortbar,#sortbar select{font-family:Baskerville,"Baskerville Old Face",serif}#sortbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:6px 0 0;font-size:14px;color:var(--mut)}#sortbar select{appearance:none;-webkit-appearance:none;background:none;border:0;border-radius:0;color:var(--ink);font:inherit;font-weight:600;min-height:44px;padding:0 18px 0 2px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 4px center}.tag{flex:none;font-size:13px;color:var(--mut);white-space:nowrap}
 .note{margin:0}.warn{border-left:3px solid var(--acc);padding:4px 0 4px 12px;font-size:15px}
 .solid{background:var(--ink);color:var(--bg)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -135,6 +135,8 @@ body.idle .px{opacity:.55}
 #split i{background:#9aa0ac!important;width:56px!important;opacity:1}
 @media(min-width:1000px),(orientation:landscape) and (max-height:600px){#split i{width:5px!important;height:56px!important}}
 </style></head><body>
+<div id="splash" aria-hidden="true"><div><i></i><i></i><i></i><b></b></div></div>
+<script>/* fresh launch only; app.js takes it away once the library is up */{const s=document.getElementById('splash');let back;try{back=sessionStorage.getItem('pr-last')}catch(e){}if(back)s.remove();else setTimeout(()=>s.remove(),8000)}</script>
 <main id="main" data-mode="both">
   <div id="fallwrap"><canvas id="fall"></canvas><button class="px" data-p="notes" aria-label="Hide notes">×</button><div id="empty"></div></div>
   <div id="split" role="separator" aria-orientation="horizontal" aria-label="Resize notes and sheet"><i></i></div>
@@ -189,10 +191,10 @@ body.idle .px{opacity:.55}
   <div class="list" id="mine"></div><p class="note" id="lib-warn" hidden>This viewer would not let the page keep files, so nothing here will be remembered.</p>
   <h2>Add your own file</h2>
   <div><button id="pick" class="solid">Choose a file</button> <p class="note" style="margin-top:10px">MusicXML, MXL, MIDI or PDF. It is saved here on this phone and opens right away. MusicXML gives notes and sheet music, MIDI gives notes only, and a PDF from Sibelius is turned into notes (other PDFs show as sheet music).</p><input type="file" id="file" hidden></div>
-  <h2>Find free sheet music online</h2>
-  <input id="wq" type="search" placeholder="Piece or composer, e.g. Clair de Lune" autocomplete="off" style="width:100%">
+  <h2 id="wh">Find free sheet music online</h2>
+  <div class="row"><input id="wq" type="search" enterkeyhint="search" placeholder="Piece or composer" aria-label="Piece or composer" autocomplete="off" style="flex:1"><button id="wgo" class="solid">Search</button></div>
   <div class="list" id="web"></div>
-  <p class="note">Type a piece and tap a site: it opens that site's search in a new tab, best sources first. Download a MusicXML or MIDI file if one is offered (a PDF works too), then use Choose a file above.</p>
+  <p class="note">Tap Search, then pick a site, best ones first. It opens in a new tab. Download a MusicXML or MIDI file if one is offered (a PDF works too), then come back and use Choose a file above.</p>
 </div></div>
 <script>if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let done=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||done)return;done=true;const A=window.__app;if(!A||!A.S.playing&&document.getElementById('busy').hidden)location.reload()});addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))}</script><script src="lib/osmd.min.js"></script><script src="app.js"></script>
 <style>
@@ -210,7 +212,14 @@ body.idle .px{opacity:0!important;pointer-events:none}
 #asp{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));z-index:7;display:flex;align-items:center;gap:2px;background:#000c;color:#fff;border-radius:999px;padding:3px;backdrop-filter:blur(6px)}
 #asp[hidden]{display:none}#asp button{min-height:40px;min-width:40px;padding:0 10px;font-size:20px;color:#fff}#asp b{min-width:3ch;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
 #asp svg{width:18px;height:18px;fill:currentColor;display:block}
+/* splash: the app icon with its notes falling (plain boxes, so they keep moving while the page is busy) */
+#splash{position:fixed;inset:0;z-index:50;background:#0f1013;display:grid;place-items:center;transition:opacity .18s}#splash.off{opacity:0;pointer-events:none}
+#splash div{position:relative;width:154px;height:158px}#splash i{position:absolute;border-radius:8px;background:#ff6a3d;animation:drop .5s ease-in-out infinite alternate}
+#splash i:nth-child(1){left:16px;top:8px;width:35px;height:36px}#splash i:nth-child(2){left:58px;top:43px;width:35px;height:49px;animation-delay:-.33s}#splash i:nth-child(3){left:100px;top:0;width:36px;height:59px;animation-delay:-.66s}
+#splash b{position:absolute;left:0;bottom:0;width:154px;height:35px;background:repeating-linear-gradient(90deg,#ecedf1 0 24px,#0f1013 24px 26px)}
+@keyframes drop{from{transform:translateY(-9px)}to{transform:translateY(9px)}}
 /* a scale up and down while the piano sounds load: 14 steps of .16s */
+#wh{scroll-margin-top:max(16px,env(safe-area-inset-top))}
 #wait{position:fixed;left:50%;top:28%;z-index:7;transform:translate(-50%,-50%);display:flex;gap:2px;padding:12px;border-radius:14px;background:#000c;pointer-events:none;animation:show .2s .15s both}#wait[hidden]{display:none}
 #wait i{position:relative;width:24px;height:84px;border-radius:0 0 4px 4px;background:#f2f2ee;overflow:visible}#wait u{position:absolute;z-index:1;left:17px;top:0;width:16px;height:52px;border-radius:0 0 3px 3px;background:#16171b}
 #wait i::before,#wait i::after{content:"";position:absolute;inset:0;border-radius:inherit;background:#ff6a3d;opacity:0;animation:lit 2.24s calc(var(--i)*.16s) infinite}#wait i::after{animation-delay:calc((14 - var(--i))*.16s)}
