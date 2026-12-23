@@ -132,7 +132,7 @@ async function pickCatalog(item){
  setSong(song);S.src={cat:item.id}}finally{opened()}
 }
 function setSong(song){
- stop();$('chk').hidden=true;$('pdfsec').hidden=true;S.tapP=false;if(AS.on)asStop();
+ stop();$('chk').hidden=true;$('pdfsec').hidden=true;if(AS.on)asStop();
  if(song.kind!=='practice'&&song.kind!=='map'&&!(PR&&song===PR.song))PR=null;
  S.song=song;S.pos=0;S.playing=false;S.curIdx=0;
  S.loop={on:false,a:0,b:Math.min(3,song.bars.length-1)};
@@ -276,7 +276,7 @@ function play(){
  audio();if(ctx.state!=='running')ctx.resume();
  if(!S.song||!S.song.notes.length)return;
  if(S.pos>=S.song.end-.05)S.pos=0;S.pos=inLoop(S.pos);
- if(AS.on)asStop();S.tapP=false;S.playing=true;S.prev=null;S.startPos=S.pos;S.startCtx=ctx.currentTime+.05;S.next=lb(S.song.notes,S.pos-1e-6);held();
+ if(AS.on)asStop();S.playing=true;S.prev=null;S.startPos=S.pos;S.startCtx=ctx.currentTime+.05;S.next=lb(S.song.notes,S.pos-1e-6);held();
  clearInterval(tick);tick=setInterval(sched,25);setIcon();
 }
 function held(){const p=S.startPos;for(const n of S.song.notes){if(n.t>=p)break;if(n.t+n.d>p+.03&&S.hands[n.h])playNote(n.m,S.startCtx,(n.t+n.d-p)/S.rate,.55)}}
@@ -402,8 +402,8 @@ function updateUI(light){
 }
 function loopSet(a,b){const n=S.song.bars.length-1;a=Math.max(0,Math.min(n,a));b=Math.max(a,Math.min(n,b));S.loop.a=a;S.loop.b=b;if(S.playing&&inLoop(curPos())!==curPos())seek(curPos());updateUI();S.dirty=true}
 let skipClick=false;
-$('play').addEventListener('pointerdown',()=>{skipClick=false;S.tapP=false;if(S.playing&&S.song){skipClick=true;stop();updateUI();S.dirty=true;setTimeout(()=>bump(true),0)}});
-$('play').onclick=()=>{S.tapP=false;if(skipClick){skipClick=false;return}if(!S.song)return;S.playing?stop():play();updateUI();S.dirty=true};
+$('play').addEventListener('pointerdown',()=>{skipClick=false;if(S.playing&&S.song){skipClick=true;stop();updateUI();S.dirty=true;setTimeout(()=>bump(true),0)}});
+$('play').onclick=()=>{if(skipClick){skipClick=false;return}if(!S.song)return;S.playing?stop():play();updateUI();S.dirty=true};
 $('next').onclick=()=>{if(!S.song)return;const b=barAt(curPos()),bs=S.song.bars;if(b+1<bs.length)seek(bs[b+1].t)};
 $('prev').onclick=()=>{if(!S.song)return;const b=barAt(S.pos),cur=S.song.bars[b].t;seek(S.pos-cur>.4?cur:S.song.bars[Math.max(0,b-1)].t)};
 ['pointerdown','touchstart'].forEach(ev=>$('scrub').addEventListener(ev,()=>{scrubbing=true},{passive:true}));['pointerup','pointercancel','touchend','touchcancel'].forEach(ev=>addEventListener(ev,()=>{if(scrubbing){scrubbing=false;if(S.playing)seek(curPos())}},{passive:true}));
@@ -435,7 +435,6 @@ $('scrim').onclick=()=>{B.classList.remove('opts');bump()};
 let tapT=null,lastTap=0,lastX=0;
 function toast(t,x){const el=$('toast');el.textContent=t;el.style.left=x+'px';el.classList.remove('on');void el.offsetWidth;el.classList.add('on')}
 const ICP='<path d="M8 5v14l11-7z"/>',ICZ='<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';
-function big(play){const el=$('big');el.innerHTML='<svg viewBox="0 0 24 24">'+(play?ICP:ICZ)+'</svg>';el.classList.remove('on');void el.offsetWidth;el.classList.add('on')}
 let pd=null;$('main').addEventListener('pointerdown',e=>{pd={x:e.clientX,y:e.clientY,t:performance.now()}},{passive:true});
 $('main').addEventListener('click',e=>{
  if(e.target.closest('button,a,input,#chk,#split')||performance.now()-(S.dragAt||0)<500)return;
@@ -443,11 +442,10 @@ $('main').addEventListener('click',e=>{
  if(pd&&(Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>12||performance.now()-pd.t>700))return;
  const hit=!S.playing&&!AS.on&&noteHit(e);if(hit){clearTimeout(tapT);lastTap=0;seek(hit);bump();return}
  const now=performance.now(),dbl=now-lastTap<320&&Math.abs(e.clientX-lastX)<80;lastTap=now;lastX=e.clientX;
- if(AS.on){if(!dbl){AS.run=!AS.run;AS.y=null;big(AS.run);asUI()}return}
- if(dbl&&S.song&&S.song.notes.length){clearTimeout(tapT);lastTap=0;const w=innerWidth,back=e.clientX<w/2,resume=S.tapP;seek(curPos()+(back?-10:10)*S.rate);if(resume&&!S.playing){play();updateUI()}toast(back?'−10 s':'+10 s',back?w*.25:w*.75);bump(true);return}
+ if(AS.on)return; // auto-scroll has its own buttons
+ if(dbl&&S.song&&S.song.notes.length){clearTimeout(tapT);lastTap=0;const w=innerWidth,back=e.clientX<w/2;seek(curPos()+(back?-10:10)*S.rate);toast(back?'−10 s':'+10 s',back?w*.25:w*.75);bump(true);return}
  clearTimeout(tapT);
- if(S.playing){stop();updateUI();S.dirty=true;S.tapP=true;big(false);return}
- tapT=setTimeout(()=>{if(S.tapP&&S.song){play();updateUI();big(true);bump(true);return}if(B.classList.contains('idle'))bump();else B.classList.add('idle')},300);
+ tapT=setTimeout(()=>{if(B.classList.contains('idle'))bump();else B.classList.add('idle')},300);
 });
 ['pointerdown','keydown'].forEach(ev=>addEventListener(ev,()=>{if(!B.classList.contains('idle'))bump()}));
 $('play').addEventListener('click',()=>setTimeout(()=>bump(true),0));
