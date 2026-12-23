@@ -2,6 +2,12 @@
 
 Newest first. To get an update on your iPhone, close the app and open it again.
 
+## 23 December 2026, batch 10: tapping no longer plays or pauses
+- Tapping the screen no longer plays or pauses, and the big play / pause icon is gone. Use the Play button, or Space on a laptop.
+- A single tap now only hides or shows the bars, whether the piece is playing or paused.
+- Double-tap still jumps 10 s, and while paused you can still tap a note to start from there.
+- Auto-scroll is paused with its own button, not by tapping the screen.
+
 ## 22 December 2026, batch 9: repeats, ties and a round of fixes
 **Playing**
 - Repeats are now played, including first and second endings. Before, Für Elise ran straight from the first ending into the second. Pieces with repeats are longer as a result. Jumps marked D.C. or D.S. are still not followed.
