@@ -171,13 +171,20 @@ async function openBuffer(buf,name,meta){
  else data=new TextDecoder(u[0]===255&&u[1]===254?'utf-16le':u[0]===254&&u[1]===255?'utf-16be':'utf-8').decode(buf);
  setSong(await loadFromText(name,meta||{t:name},data));return 'xml'
 }
+const tidyName=n=>String(n||'').replace(/[_-]+/g,' ').replace(/\s+/g,' ').trim().replace(/(^|\s)([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+const rawBase=f=>String(f||'').replace(/\.[^.]+$/,'');
+function xmlInfo(buf){ // title and composer written inside a plain MusicXML file
+ try{const u=new Uint8Array(buf);if(u[0]===0x50)return{};const s=new TextDecoder().decode(u.subarray(0,30000));
+  const g=re=>{const m=s.match(re);return m?m[1].replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'").replace(/\s+/g,' ').trim():''};
+  return{t:g(/<work-title>([\s\S]*?)<\/work-title>/)||g(/<movement-title>([\s\S]*?)<\/movement-title>/),c:g(/<creator[^>]*type="composer"[^>]*>([\s\S]*?)<\/creator>/)}}catch(e){return{}}
+}
 async function importFile(file){
  try{
   const buf=await file.arrayBuffer(),name=file.name.replace(/\.[^.]+$/,'');
   if(String.fromCharCode(...new Uint8Array(buf.slice(0,4)))==='%PDF'){$('find').classList.remove('on');return await importPdf(buf,name,file.name)}
-  const kind=await openBuffer(buf,name);
+  const inf=xmlInfo(buf),nice=inf.t||tidyName(name),kind=await openBuffer(buf,nice,{t:nice,c:inf.c||''});
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);S.src={id};
-  try{await Store.put({id,title:name,composer:(S.song&&S.song.composer)||'',kind,buf,added:Date.now(),size:buf.byteLength,fname:file.name});toast2('Saved to your library')}catch(e){toast2('Opened, but this browser would not save it')}
+  try{await Store.put({id,title:nice,composer:inf.c||(S.song&&S.song.composer)||'',kind,buf,added:Date.now(),size:buf.byteLength,fname:file.name});toast2('Saved to your library')}catch(e){toast2('Opened, but this browser would not save it')}
  }catch(err){busy(null);$('find').classList.remove('on');alert_(('Could not open that file. '+(err&&err.message||'')).slice(0,200))}
 }
 /* ---------- PDF -> notes, on this device ---------- */
@@ -193,7 +200,7 @@ async function convert(buf,name,note){
  return{kind:'score',title:t,xml:r.xml,meta:{v:OMR.version,t,c:r.composer||'',tempoBars:r.tempos.length?r.tempos:undefined,uncertain:r.uncertain,held:r.held,bars:r.bars,notes:r.notes,tempoFound:r.tempos.length>0}};
 }
 async function importPdf(buf,name,fname){
- let rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:name,kind:'pdf',buf,added:Date.now(),size:buf.byteLength,fname},why='';
+ let rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:tidyName(name),kind:'pdf',buf,added:Date.now(),size:buf.byteLength,fname},why='';
  busy('Reading the notes from your PDF',0);
  try{Object.assign(rec,await convert(buf,name,busy));
  }catch(e){why=e&&e.unsupported?e.message:'I could not read notes from this PDF ('+((e&&e.message)||'unknown problem')+'). It can only show the PDF.'}
@@ -505,11 +512,16 @@ const kindName={xml:'Notes and sheet',midi:'Notes only',pdf:'PDF',score:'Convert
 async function renderFind(){
  const q=$('q').value.trim().toLowerCase(),eq=encodeURIComponent($('q').value.trim());
  let saved=[];try{saved=await Store.list()}catch(e){}
+ for(const r of saved)if(!r.tidied){ // older saves used the file name as the title; a name F chose is left alone
+  r.tidied=1;if(r.fname&&r.title===rawBase(r.fname)){const inf=r.buf&&r.kind==='xml'?xmlInfo(r.buf):{};r.title=inf.t||tidyName(r.title);if(inf.c&&!r.composer)r.composer=inf.c}
+  try{await Store.put(r)}catch(e){}}
+ const off=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
+ let cached={};try{for(const c of CATALOG)cached[c.id]=!!(await caches.match(c.f,{ignoreSearch:true}))}catch(e){}
 
  const sn=c=>{c=String(c||'').split(',')[0].replace(/\(.*?\)/g,'').trim();return c?c.split(/\s+/).pop():'Unknown'};
  const RT=(()=>{try{return JSON.parse(localStorage.getItem('pr-rate')||'{}')}catch(e){return{}}})(),rate=i=>RT[i.id]||0;
- let items=saved.map(r=>({id:r.id,mine:1,t:r.title,c:r.composer||(r.meta&&r.meta.c)||'',lv:0,added:r.added||0,sub:'',tag:{pdf:'PDF',score:'PDF',xml:'XML',midi:'MIDI'}[r.kind]||''}))
-  .concat(CATALOG.map(c=>({id:c.id,mine:0,t:c.t,c:c.c,lv:0,added:0,sub:'',tag:''})));
+ let items=saved.map(r=>({id:r.id,mine:1,t:r.title,c:r.composer||(r.meta&&r.meta.c)||'',lv:0,added:r.added||0,sub:'',tag:(r.xml||r.kind==='score'?'XML':{pdf:'PDF',xml:'XML',midi:'MIDI'}[r.kind])||'',off}))
+  .concat(CATALOG.map(c=>({id:c.id,mine:0,t:c.t,c:c.c,lv:0,added:0,sub:'',tag:'XML',off:!!cached[c.id]})));
  items.forEach(i=>i.r=rate(i));items=items.filter(i=>!q||(i.t+' '+i.c).toLowerCase().includes(q));
  const by=localStorage.getItem('pr-sort')||'composer';
  $('sortsel').value=by;$('sortlab').textContent=$('sortsel').selectedOptions[0].textContent;$('cnt').textContent=items.length+(items.length===1?' piece':' pieces');
@@ -521,7 +533,7 @@ async function renderFind(){
  else if(by==='added'){groups=[{h:'',l:items.slice().sort((x,y)=>y.added-x.added||cmp(x.t,y.t))}]}
  else groups=[{h:'',l:items.slice().sort((x,y)=>cmp(x.t,y.t))}];
  const stars=i=>`<span class="stars" role="group" aria-label="Difficulty">${[1,2,3,4,5].map(n=>`<button data-rate="${esc(i.id)}" data-n="${n}" aria-label="${n} of 5" class="${n<=i.r?'on':''}">★</button>`).join('')}</span>`;
- const row=i=>`<div class="item${i.mine?' own':''}"><button class="open" data-${i.mine?'id':'cat'}="${esc(i.id)}"><b>${esc(i.t)}</b><small>${by!=='composer'?esc(i.c):''}${i.tag?`<span class="pill">${i.tag}</span>`:''}</small></button>${stars(i)}${i.mine?`<button class="more" data-more aria-label="More">⋯</button><span class="acts"><button data-dl="${esc(i.id)}">Export</button><button data-rm="${esc(i.id)}">Delete</button></span>`:''}</div>`;
+ const row=i=>`<div class="item${i.mine?' own':''}"><button class="open" data-${i.mine?'id':'cat'}="${esc(i.id)}"><b>${esc(i.t)}</b><small>${by!=='composer'?esc(i.c):''}${i.tag?`<span class="pill${i.off?' off':''}${by==='composer'?' nc':''}"${i.off?' title="Works offline"':''}>${i.tag}</span>`:''}</small></button>${stars(i)}${i.mine?`<button class="more" data-more aria-label="More">⋯</button><span class="acts"><button data-dl="${esc(i.id)}">Export</button><button data-rm="${esc(i.id)}">Delete</button></span>`:''}</div>`;
  $('mine').innerHTML=groups.map(g=>(g.h?`<h3 class="gh">${esc(g.h)}</h3>`:'')+g.l.map(row).join('')).join('')||'<p class="note" style="padding:12px 0">Nothing matches. Try the sources below.</p>';
  $('mine').querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{const id=b.dataset.rate,n=+b.dataset.n,cur=RT[id]||0;RT[id]=cur===n?0:n;try{localStorage.setItem('pr-rate',JSON.stringify(RT))}catch(e){}renderFind()});
  $('mine').querySelectorAll('[data-more]').forEach(b=>b.onclick=()=>b.closest('.item').classList.toggle('x'));
