@@ -2,6 +2,11 @@
 
 Newest first. To get an update on your iPhone, close the app and open it again.
 
+## 29 December 2026, batch 15: match my piano
+- New "Match my piano" in Options, for a piano that is out of tune. It shifts only the app's sound, up or down by up to two semitones in tiny steps (cents), and shows the result as A = … Hz. The notes, sheet music and keys do not change, so you still press the same keys.
+- Press "Hold A" for a steady A tone and nudge − / + (or the slider) until it sounds the same as the A on your piano. The setting is remembered. Reset puts it back to normal.
+- One shift only fits a piano that is flat or sharp all over. If some notes have drifted more than others, they will still clash a little.
+
 ## 29 December 2026, batch 14: tidier library list
 - Imported pieces now use the title and composer written inside the file, so River Flows in You shows its proper name under Yiruma. If a file has none, the file name is tidied (dashes become spaces, capitals added). Pieces already saved are fixed the next time you open the library; a name you chose yourself is left alone.
 - The tag now reads XML for any piece with notes, including ones converted from a PDF. PDF only shows on a file that is just a PDF with no notes.

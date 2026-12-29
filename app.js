@@ -42,9 +42,16 @@ function status(){const st=$('status'),off=!!(navigator.serviceWorker&&navigator
 if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('controllerchange',status);status();
 const nearest=m=>closest(m,SAMP.filter(s=>s.buf));
 function closest(m,l){let b=null,d=99;for(const s of l){const x=Math.abs(s.m-m);if(x<d){d=x;b=s}}return b}
+let TUNE=+localStorage.getItem('pr-tune')||0,ref=null; // cents the app's sound is shifted to match the piano; notes on screen never change
+const refHz=()=>440*2**(TUNE/1200);
+function tuneUI(){$('tune').value=TUNE;$('tunelab').textContent='A = '+refHz().toFixed(1)+' Hz'+(TUNE?' ('+(TUNE>0?'+':'−')+Math.abs(TUNE)+' cents)':'');if(ref)ref.o.frequency.value=refHz()}
+function tuneSet(c){TUNE=Math.max(-200,Math.min(200,Math.round(c)));try{localStorage.setItem('pr-tune',TUNE)}catch(e){}tuneUI()}
+function refStop(){if(!ref)return;const r=ref;ref=null;try{r.g.gain.setTargetAtTime(0,ctx.currentTime,.05);r.o.stop(ctx.currentTime+.4)}catch(e){}$('tune-hear').textContent='Hold A'}
+function refToggle(){if(ref)return refStop();audio();if(ctx.state==='suspended')ctx.resume();const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=refHz();g.gain.value=0;g.gain.setTargetAtTime(.25,ctx.currentTime,.03);o.connect(g);g.connect(master);o.start();ref={o,g};$('tune-hear').textContent='Stop A'}
+$('tune').oninput=e=>tuneSet(+e.target.value);$('tn-').onclick=()=>tuneSet(TUNE-1);$('tn+').onclick=()=>tuneSet(TUNE+1);$('tn0').onclick=()=>tuneSet(0);$('tune-hear').onclick=refToggle;tuneUI();
 function playNote(m,when,dur,vel){
  const s=nearest(m);if(!s)return;
- const src=ctx.createBufferSource();src.buffer=s.buf;src.playbackRate.value=2**((m-s.m)/12);
+ const src=ctx.createBufferSource();src.buffer=s.buf;src.playbackRate.value=2**((m-s.m)/12+TUNE/1200);
  const g=ctx.createGain();g.gain.value=vel;src.connect(g);g.connect(master);
  const off=when+Math.max(dur,.3);g.gain.setValueAtTime(vel,off);g.gain.setTargetAtTime(0,off,.14);
  src.start(when);src.stop(off+1.2);
