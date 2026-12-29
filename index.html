@@ -174,6 +174,10 @@ body.idle .px{opacity:.55}
   <div class="sec"><div class="row"><span><b>Loop bars</b></span><button class="sw" id="lp" aria-pressed="false" aria-label="Loop"></button></div>
     <div id="loopbox"><button id="a-">−</button><b id="av"></b><button id="a+">+</button><span class="t">to</span><button id="b-">−</button><b id="bv"></b><button id="b+">+</button><button id="here">From here</button></div></div>
   <div class="sec"><div class="row"><span><b>Note names</b></span><button class="sw" id="nm" aria-pressed="true" aria-label="Note names"></button></div></div>
+  <div class="sec"><h3>Match my piano <b id="tunelab">A = 440 Hz</b></h3>
+    <small class="note">Only the sound changes. The notes and keys stay put. Hold the A, then nudge until it sounds the same as the A on your piano.</small>
+    <input type="range" id="tune" min="-200" max="200" step="1" value="0" aria-label="Piano tuning in cents">
+    <div class="row" style="margin-top:8px"><button id="tn-" aria-label="Lower by 1 cent">−</button><button id="tune-hear" class="alt">Hold A</button><button id="tn+" aria-label="Raise by 1 cent">+</button><button id="tn0" class="ghost">Reset</button></div></div>
   <div class="sec"><h3>Practice this piece</h3><div id="prac"></div></div>
   <div class="sec" id="pdfsec" hidden><button id="pdfinfo" class="ghost" style="padding:0;min-height:44px">Converted from PDF: check bars or see the original</button></div>
   <div class="sec"><h3>Sheet layout</h3>
