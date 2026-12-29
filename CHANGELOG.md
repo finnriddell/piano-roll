@@ -2,6 +2,12 @@
 
 Newest first. To get an update on your iPhone, close the app and open it again.
 
+## 29 December 2026, batch 14: tidier library list
+- Imported pieces now use the title and composer written inside the file, so River Flows in You shows its proper name under Yiruma. If a file has none, the file name is tidied (dashes become spaces, capitals added). Pieces already saved are fixed the next time you open the library; a name you chose yourself is left alone.
+- The tag now reads XML for any piece with notes, including ones converted from a PDF. PDF only shows on a file that is just a PDF with no notes.
+- The tag turns green when that piece works offline, matching the green tick at the top right. It is grey if the app isn't saved on your device yet.
+- The tag now lines up under the title when there is no composer line.
+
 ## 23 December 2026, batch 13: opening animation and sheet music search
 - When you open the app fresh, its icon appears with the notes falling while everything gets ready, then the library opens. It goes as soon as the app is ready. Coming back to the app skips it.
 - Finding free sheet music online now has a Search button, and Search on the keyboard does the same. It closes the keyboard and brings up clear choices, such as Search IMSLP for "Chopin".
